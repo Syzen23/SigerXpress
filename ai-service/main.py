@@ -8,7 +8,7 @@ Handles: Route Optimization, Warehouse Optimization, Vehicle-Cargo Matching.
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from routers import route_optimizer
+from routers import route_optimizer, warehouse_optimizer, vehicle_matcher
 
 app = FastAPI(
     title="MARTA AI-Service",
@@ -36,10 +36,8 @@ app.add_middleware(
 # Routers
 # ---------------------------------------------------------------------------
 app.include_router(route_optimizer.router)
-
-# Future routers (will be added in next phases):
-# app.include_router(warehouse_optimizer.router)
-# app.include_router(vehicle_matcher.router)
+app.include_router(warehouse_optimizer.router)
+app.include_router(vehicle_matcher.router)
 
 
 # ---------------------------------------------------------------------------
@@ -52,3 +50,12 @@ async def health_check():
         "service": "marta-ai-service",
         "version": "1.0.0",
     }
+
+
+# ---------------------------------------------------------------------------
+# Run directly: python main.py
+# ---------------------------------------------------------------------------
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
