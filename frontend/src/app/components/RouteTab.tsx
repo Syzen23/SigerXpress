@@ -1,8 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import LoadingSpinner from "./LoadingSpinner";
 import MetricCard from "./MetricCard";
+
+// Dynamically import Map to prevent SSR window is not defined error
+const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <LoadingSpinner text="Memuat Peta..." /> });
 
 const API_BASE = "http://localhost:5000/api/v1";
 
@@ -16,6 +20,8 @@ interface RouteStop {
   order: number;
   name: string;
   type: string;
+  lat?: number;
+  lng?: number;
 }
 
 interface RouteResult {
@@ -82,43 +88,54 @@ export default function RouteTab({ onError }: { onError: (msg: string) => void }
 
   return (
     <div className="animate-fade-in-up">
-      {/* --- FORM --- */}
-      <div className="glass-card p-6 mb-6">
-        <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider mb-5">
-          Input Data Rute
-        </h3>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        {/* --- FORM --- */}
+        <div className="glass-card p-6 flex flex-col h-full">
+          <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider mb-5">
+            Input Data Rute
+          </h3>
 
-        {/* Origin */}
-        <div className="mb-5">
-          <label className="text-xs text-[var(--color-text-muted)] mb-1.5 block">Titik Asal (Gudang)</label>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <input className="input-field" placeholder="Nama lokasi" value={origin.name} onChange={(e) => updateOrigin("name", e.target.value)} />
-            <input className="input-field" placeholder="Latitude" value={origin.lat} onChange={(e) => updateOrigin("lat", e.target.value)} />
-            <input className="input-field" placeholder="Longitude" value={origin.lng} onChange={(e) => updateOrigin("lng", e.target.value)} />
+          {/* Origin */}
+          <div className="mb-5">
+            <label className="text-xs text-[var(--color-text-muted)] mb-1.5 block">Titik Asal (Gudang)</label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input className="input-field" placeholder="Nama lokasi" value={origin.name} onChange={(e) => updateOrigin("name", e.target.value)} />
+              <input className="input-field" placeholder="Latitude" value={origin.lat} onChange={(e) => updateOrigin("lat", e.target.value)} />
+              <input className="input-field" placeholder="Longitude" value={origin.lng} onChange={(e) => updateOrigin("lng", e.target.value)} />
+            </div>
           </div>
+
+          {/* Destinations */}
+          <div className="mb-5 flex-1">
+            <div className="flex items-center justify-between mb-2">
+              <label className="text-xs text-[var(--color-text-muted)]">Titik Tujuan ({destinations.length})</label>
+              <button className="btn-secondary" onClick={addDest}>+ Tambah Tujuan</button>
+            </div>
+            <div className="space-y-3 max-h-[320px] overflow-y-auto pr-1">
+              {destinations.map((dest, idx) => (
+                <div key={idx} className="grid grid-cols-[1fr_0.7fr_0.7fr_auto] gap-2 items-center">
+                  <input className="input-field" placeholder={`Tujuan ${idx + 1}`} value={dest.name} onChange={(e) => updateDest(idx, "name", e.target.value)} />
+                  <input className="input-field" placeholder="Lat" value={dest.lat} onChange={(e) => updateDest(idx, "lat", e.target.value)} />
+                  <input className="input-field" placeholder="Lng" value={dest.lng} onChange={(e) => updateDest(idx, "lng", e.target.value)} />
+                  <button className="btn-danger" onClick={() => removeDest(idx)} title="Hapus">&times;</button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <button className="btn-primary w-full sm:w-auto mt-auto" onClick={handleSubmit} disabled={loading}>
+            {loading ? "Mengkalkulasi..." : "\u{1F680} Hitung Rute Efisien"}
+          </button>
         </div>
 
-        {/* Destinations */}
-        <div className="mb-5">
-          <div className="flex items-center justify-between mb-2">
-            <label className="text-xs text-[var(--color-text-muted)]">Titik Tujuan ({destinations.length})</label>
-            <button className="btn-secondary" onClick={addDest}>+ Tambah Tujuan</button>
-          </div>
-          <div className="space-y-3 max-h-[320px] overflow-y-auto pr-1">
-            {destinations.map((dest, idx) => (
-              <div key={idx} className="grid grid-cols-[1fr_0.7fr_0.7fr_auto] gap-2 items-center">
-                <input className="input-field" placeholder={`Tujuan ${idx + 1}`} value={dest.name} onChange={(e) => updateDest(idx, "name", e.target.value)} />
-                <input className="input-field" placeholder="Lat" value={dest.lat} onChange={(e) => updateDest(idx, "lat", e.target.value)} />
-                <input className="input-field" placeholder="Lng" value={dest.lng} onChange={(e) => updateDest(idx, "lng", e.target.value)} />
-                <button className="btn-danger" onClick={() => removeDest(idx)} title="Hapus">&times;</button>
-              </div>
-            ))}
-          </div>
+        {/* --- MAP --- */}
+        <div className="flex flex-col h-full">
+          <RouteMap 
+            origin={origin} 
+            destinations={destinations} 
+            optimalSequence={result?.optimal_sequence} 
+          />
         </div>
-
-        <button className="btn-primary w-full sm:w-auto" onClick={handleSubmit} disabled={loading}>
-          {loading ? "Mengkalkulasi..." : "\u{1F680} Hitung Rute Efisien"}
-        </button>
       </div>
 
       {/* --- LOADING --- */}

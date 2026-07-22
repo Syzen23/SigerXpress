@@ -184,8 +184,14 @@ def estimate_fuel_saved(optimized_km: float, naive_km: float) -> tuple[float, fl
 
 
 def naive_route_distance(coords: list[tuple[float, float]]) -> float:
-    """Total distance if destinations are visited in the original input order."""
+    """Total distance if destinations are visited in the original input order (including return)."""
     total = 0.0
-    for i in range(len(coords) - 1):
+    n = len(coords)
+    for i in range(n - 1):
         total += _haversine_km(*coords[i], *coords[i + 1])
+    
+    # Add return to origin to match OR-Tools closed loop
+    if n > 1:
+        total += _haversine_km(*coords[-1], *coords[0])
+        
     return round(total, 2)
