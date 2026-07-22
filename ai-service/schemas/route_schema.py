@@ -62,6 +62,8 @@ class RouteStop(BaseModel):
     order: int
     name: str
     type: str  # "origin" or "destination"
+    lat: float
+    lng: float
 
 
 class RouteOptimizeResponse(BaseModel):

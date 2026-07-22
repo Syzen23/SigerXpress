@@ -73,6 +73,8 @@ async def optimize_route(payload: RouteOptimizeRequest) -> RouteOptimizeResponse
                 order=order_num,
                 name=loc.name,
                 type="origin" if idx == 0 else "destination",
+                lat=loc.lat,
+                lng=loc.lng,
             )
         )
 
