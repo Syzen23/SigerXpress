@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, Tooltip } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 
@@ -42,6 +42,31 @@ interface RouteMapProps {
   optimalSequence?: RouteStop[];
   trafficSegments?: TrafficSegment[];
 }
+
+// Custom SVG Marker Creator
+const createCustomIcon = (color: string, isOrigin: boolean) => {
+  const pinSvg = `
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="36" height="36">
+      <!-- Pin background drop shadow -->
+      <ellipse cx="12" cy="22" rx="4" ry="1.5" fill="#000000" opacity="0.3"/>
+      <!-- Pin path -->
+      <path fill="${color}" stroke="#ffffff" stroke-width="1.5" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+      ${isOrigin ? `<circle cx="12" cy="9" r="3" fill="#ffffff"/>` : ''}
+    </svg>
+  `;
+  
+  return L.divIcon({
+    html: pinSvg,
+    className: "custom-leaflet-pin",
+    iconSize: [36, 36],
+    iconAnchor: [18, 36],
+    popupAnchor: [0, -36],
+    tooltipAnchor: [0, -36]
+  });
+};
+
+const originIcon = createCustomIcon("#10B981", true);       // Glowing Emerald for Warehouse
+const destinationIcon = createCustomIcon("#0EA5E9", false); // Sky Blue for Stores
 
 // Custom hook to automatically adjust map bounds
 function ChangeView({ bounds }: { bounds: L.LatLngBoundsExpression }) {
@@ -108,15 +133,19 @@ export default function RouteMap({ origin, destinations, optimalSequence, traffi
           const isOrigin = idx === 0;
           const locName = isOrigin ? origin.name : destinations[idx - 1]?.name;
           return (
-            <Marker key={idx} position={pos}>
-              <Popup>
-                <div className="text-sm font-semibold text-gray-800">
-                  {locName}
-                  <span className="block text-xs font-normal text-gray-500">
-                    {isOrigin ? "Origin (Gudang)" : `Destination ${idx}`}
+            <Marker 
+              key={idx} 
+              position={pos}
+              icon={isOrigin ? originIcon : destinationIcon}
+            >
+              <Tooltip direction="top" offset={[0, -20]} opacity={0.95}>
+                <div className="text-xs font-semibold text-gray-800 p-0.5">
+                  <p className="font-extrabold">{locName}</p>
+                  <span className="block text-[10px] font-normal text-gray-500 mt-0.5">
+                    {isOrigin ? "📦 Titik Asal (Gudang)" : `📍 Toko Tujuan ${idx}`}
                   </span>
                 </div>
-              </Popup>
+              </Tooltip>
             </Marker>
           );
         })}
