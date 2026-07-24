@@ -161,6 +161,19 @@ def solve_tsp(coords: list[tuple[float, float]]) -> SolverResult:
     )
 
 
+import random
+
+def get_traffic_status(start_name: str, end_name: str) -> str:
+    """Mock traffic status for a route segment."""
+    end_lower = end_name.lower()
+    
+    # Proposal requirement: 'congested' (macet Bakauheni)
+    if "bakauheni" in end_lower:
+        return "congested"
+        
+    # 'warning' (renovasi jalan) or 'clear' randomly, heavily weighted to clear
+    return random.choices(["clear", "warning", "congested"], weights=[70, 20, 10])[0]
+
 # ---------------------------------------------------------------------------
 # Fuel estimation helpers
 # ---------------------------------------------------------------------------

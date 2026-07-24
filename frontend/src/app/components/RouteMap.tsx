@@ -27,10 +27,20 @@ interface RouteStop {
   lng?: number;
 }
 
+interface TrafficSegment {
+  start_idx: number;
+  end_idx: number;
+  start_name: string;
+  end_name: string;
+  status: "clear" | "warning" | "congested";
+  distance_km: number;
+}
+
 interface RouteMapProps {
   origin: Location;
   destinations: Location[];
   optimalSequence?: RouteStop[];
+  trafficSegments?: TrafficSegment[];
 }
 
 // Custom hook to automatically adjust map bounds
@@ -44,7 +54,7 @@ function ChangeView({ bounds }: { bounds: L.LatLngBoundsExpression }) {
   return null;
 }
 
-export default function RouteMap({ origin, destinations, optimalSequence }: RouteMapProps) {
+export default function RouteMap({ origin, destinations, optimalSequence, trafficSegments }: RouteMapProps) {
   // Collect all coordinates to set map bounds
   const allPoints: [number, number][] = [];
   
@@ -59,7 +69,7 @@ export default function RouteMap({ origin, destinations, optimalSequence }: Rout
   });
 
   // Calculate default center and bounds
-  const center: [number, number] = allPoints.length > 0 ? allPoints[0] : [-6.2088, 106.8456];
+  const center: [number, number] = allPoints.length > 0 ? allPoints[0] : [-5.4292, 105.2611]; // Lampung center
   const bounds = allPoints.length > 0 ? L.latLngBounds(allPoints) : undefined;
 
   // Prepare manual route (origin -> dest1 -> dest2 -> ... -> origin)
@@ -69,25 +79,18 @@ export default function RouteMap({ origin, destinations, optimalSequence }: Rout
     if (allPoints.length > 1) manualRoute.push(allPoints[0]); // closed loop
   }
 
-  // Prepare optimal route from API result
-  const optimalRoute: [number, number][] = [];
-  if (optimalSequence && optimalSequence.length > 0) {
-    optimalSequence.forEach(stop => {
-      if (stop.lat !== undefined && stop.lng !== undefined) {
-        optimalRoute.push([stop.lat, stop.lng]);
-      }
-    });
-    // Add origin at the end for closed loop
-    if (optimalRoute.length > 1) {
-      optimalRoute.push(optimalRoute[0]);
-    }
-  }
+  // Get color for traffic status
+  const getTrafficColor = (status: string) => {
+    if (status === "congested") return "#FF3366";
+    if (status === "warning") return "#FFD700";
+    return "#00F0FF"; // clear
+  };
 
   return (
     <div className="w-full h-[400px] sm:h-[500px] rounded-2xl overflow-hidden border border-[var(--color-border)] shadow-xl relative z-0">
       <MapContainer 
         center={center} 
-        zoom={12} 
+        zoom={9} 
         scrollWheelZoom={false} 
         className="w-full h-full"
       >
@@ -126,13 +129,30 @@ export default function RouteMap({ origin, destinations, optimalSequence }: Rout
           />
         )}
 
-        {/* Polyline: Optimal Route (Glowing Cyan) */}
-        {optimalRoute.length > 1 && (
-          <Polyline
-            positions={optimalRoute}
-            pathOptions={{ color: "#0ea5e9", weight: 4, opacity: 0.9 }}
-          />
-        )}
+        {/* Polylines: Optimal Route segmented by Traffic Status */}
+        {optimalSequence && trafficSegments && trafficSegments.map((seg, idx) => {
+          const startStop = optimalSequence[seg.start_idx];
+          const endStop = optimalSequence[seg.end_idx];
+          
+          if (startStop.lat && startStop.lng && endStop.lat && endStop.lng) {
+            return (
+              <Polyline
+                key={`seg-${idx}`}
+                positions={[[startStop.lat, startStop.lng], [endStop.lat, endStop.lng]]}
+                pathOptions={{ color: getTrafficColor(seg.status), weight: 5, opacity: 0.9 }}
+              >
+                <Popup>
+                  <div className="text-xs">
+                    <p className="font-bold">{seg.start_name} &rarr; {seg.end_name}</p>
+                    <p>Status: <span className="uppercase font-semibold" style={{ color: getTrafficColor(seg.status) }}>{seg.status}</span></p>
+                    <p>Jarak: {seg.distance_km} KM</p>
+                  </div>
+                </Popup>
+              </Polyline>
+            );
+          }
+          return null;
+        })}
       </MapContainer>
     </div>
   );

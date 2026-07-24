@@ -14,6 +14,7 @@ import healthRouter from "./routes/health";
 import routeRouter from "./routes/route";
 import warehouseRouter from "./routes/warehouse";
 import vehicleRouter from "./routes/vehicle";
+import forecastingRouter from "./routes/forecasting";
 import { errorHandler } from "./middleware/errorHandler";
 
 // ---------------------------------------------------------------------------

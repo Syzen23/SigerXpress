@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import RouteTab from "./components/RouteTab";
 import WarehouseTab from "./components/WarehouseTab";
 import VehicleTab from "./components/VehicleTab";
+import ForecastingTab from "./components/ForecastingTab";
 import Toast from "./components/Toast";
 
-type Tab = "route" | "warehouse" | "vehicle";
+type Tab = "route" | "warehouse" | "vehicle" | "forecasting";
 
 interface HealthStatus {
   backend: "online" | "offline" | "checking";
@@ -126,6 +127,12 @@ export default function Home() {
           >
             🚛 Vehicle Matching
           </button>
+          <button
+            onClick={() => setActiveTab("forecasting")}
+            className={`tab-button ${activeTab === "forecasting" ? "active" : ""}`}
+          >
+            📈 Demand Forecasting
+          </button>
         </nav>
 
         {/* Dynamic Tab Content Area */}
@@ -138,6 +145,9 @@ export default function Home() {
           )}
           {activeTab === "vehicle" && (
             <VehicleTab onError={(msg) => triggerToast(msg, "error")} />
+          )}
+          {activeTab === "forecasting" && (
+            <ForecastingTab onError={(msg) => triggerToast(msg, "error")} />
           )}
         </main>
 
