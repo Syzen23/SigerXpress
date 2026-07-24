@@ -52,6 +52,26 @@ const LOCATION_PRESETS = [
   { name: "Sentra Kopi Liwa", lat: "-5.0345", lng: "104.0754" }
 ];
 
+const SIMULATION_SCENARIOS = [
+  {
+    name: "Skenario 1: Hanya Kemacetan (Gudang B. Lampung <-> Hub Bakauheni)",
+    origin: { name: "Gudang Bandar Lampung", lat: "-5.4292", lng: "105.2611" },
+    destinations: [
+      { name: "Hub Bakauheni", lat: "-5.8708", lng: "105.7533" },
+      { name: "Toko Metro", lat: "-5.1131", lng: "105.3067" }
+    ]
+  },
+  {
+    name: "Skenario 2: Kemacetan & Renovasi Jalan Sekaligus (Hub Bakauheni -> Metro -> Kotabumi -> Liwa)",
+    origin: { name: "Hub Bakauheni", lat: "-5.8708", lng: "105.7533" },
+    destinations: [
+      { name: "Toko Metro", lat: "-5.1131", lng: "105.3067" },
+      { name: "Pasar Kotabumi", lat: "-4.8286", lng: "104.8829" },
+      { name: "Sentra Kopi Liwa", lat: "-5.0345", lng: "104.0754" }
+    ]
+  }
+];
+
 export default function RouteTab({ onError }: { onError: (msg: string) => void }) {
   const [origin, setOrigin] = useState<Location>({ name: "Gudang Bandar Lampung", lat: "-5.4292", lng: "105.2611" });
   const [destinations, setDestinations] = useState<Location[]>([
@@ -61,14 +81,22 @@ export default function RouteTab({ onError }: { onError: (msg: string) => void }
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<RouteResult | null>(null);
 
-  const addDest = () => setDestinations([...destinations, EMPTY_DEST()]);
-  const removeDest = (idx: number) => setDestinations(destinations.filter((_, i) => i !== idx));
+  const addDest = () => {
+    setResult(null); // Clear map lines
+    setDestinations([...destinations, EMPTY_DEST()]);
+  };
+  const removeDest = (idx: number) => {
+    setResult(null); // Clear map lines
+    setDestinations(destinations.filter((_, i) => i !== idx));
+  };
   const updateDest = (idx: number, field: keyof Location, value: string) => {
+    setResult(null); // Clear map lines
     const updated = [...destinations];
     updated[idx] = { ...updated[idx], [field]: value };
     setDestinations(updated);
   };
   const updateOrigin = (field: keyof Location, value: string) => {
+    setResult(null); // Clear map lines
     setOrigin({ ...origin, [field]: value });
   };
 
@@ -113,27 +141,51 @@ export default function RouteTab({ onError }: { onError: (msg: string) => void }
             Input Data Rute
           </h3>
 
+          {/* Quick Scenario Selector */}
+          <div className="mb-6 p-4 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)]">
+            <label className="text-xs font-bold text-[var(--color-primary-light)] uppercase tracking-wider block mb-2">
+              🧪 Simulasi Skenario Demo
+            </label>
+            <select
+              className="text-xs bg-gray-900 border border-gray-700 text-white rounded p-2 outline-none w-full cursor-pointer font-semibold"
+              onChange={(e) => {
+                if (!e.target.value) return;
+                setResult(null);
+                const scenario = SIMULATION_SCENARIOS[parseInt(e.target.value)];
+                setOrigin(scenario.origin);
+                setDestinations(scenario.destinations);
+              }}
+              defaultValue=""
+            >
+              <option value="" disabled className="bg-gray-900 text-gray-400">-- Pilih Skenario Simulasi Lampung --</option>
+              {SIMULATION_SCENARIOS.map((sc, i) => (
+                <option key={i} value={i} className="bg-gray-900 text-white">{sc.name}</option>
+              ))}
+            </select>
+          </div>
+
           {/* Origin */}
           <div className="mb-5">
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs text-[var(--color-text-muted)] block">Titik Asal (Gudang)</label>
               <select 
-                className="text-xs bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-secondary)] rounded p-1 outline-none"
+                className="text-xs bg-gray-900 border border-gray-700 text-gray-200 rounded p-1 outline-none"
                 value=""
                 onChange={(e) => {
                   if(!e.target.value) return;
+                  setResult(null);
                   const loc = LOCATION_PRESETS[parseInt(e.target.value)];
                   setOrigin({ name: loc.name, lat: loc.lat, lng: loc.lng });
                 }}
               >
-                <option value="">Pilih dari Preset...</option>
-                {LOCATION_PRESETS.map((p, i) => <option key={i} value={i}>{p.name}</option>)}
+                <option value="" className="bg-gray-900 text-gray-400">Pilih dari Preset...</option>
+                {LOCATION_PRESETS.map((p, i) => <option key={i} value={i} className="bg-gray-900 text-white">{p.name}</option>)}
               </select>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <input className="input-field" placeholder="Nama lokasi" value={origin.name} onChange={(e) => updateOrigin("name", e.target.value)} />
-              <input className="input-field" placeholder="Lat (misal: -6.2088)" value={origin.lat} onChange={(e) => updateOrigin("lat", e.target.value)} />
-              <input className="input-field" placeholder="Lng (misal: 106.8456)" value={origin.lng} onChange={(e) => updateOrigin("lng", e.target.value)} />
+              <input className="input-field" placeholder="Lat (misal: -5.4292)" value={origin.lat} onChange={(e) => updateOrigin("lat", e.target.value)} />
+              <input className="input-field" placeholder="Lng (misal: 105.2611)" value={origin.lng} onChange={(e) => updateOrigin("lng", e.target.value)} />
             </div>
           </div>
 
@@ -150,18 +202,19 @@ export default function RouteTab({ onError }: { onError: (msg: string) => void }
                     <span className="text-xs font-medium text-[var(--color-text-secondary)]">Tujuan {idx + 1}</span>
                     <div className="flex items-center gap-2">
                       <select 
-                        className="text-xs bg-[var(--color-background)] border border-[var(--color-border)] text-[var(--color-text-secondary)] rounded p-1 outline-none"
+                        className="text-xs bg-gray-900 border border-gray-700 text-gray-200 rounded p-1 outline-none"
                         value=""
                         onChange={(e) => {
                           if(!e.target.value) return;
+                          setResult(null); // Clear map lines
                           const loc = LOCATION_PRESETS[parseInt(e.target.value)];
                           const updated = [...destinations];
                           updated[idx] = { name: loc.name, lat: loc.lat, lng: loc.lng };
                           setDestinations(updated);
                         }}
                       >
-                        <option value="">Pilih Preset...</option>
-                        {LOCATION_PRESETS.map((p, i) => <option key={i} value={i}>{p.name}</option>)}
+                        <option value="" className="bg-gray-900 text-gray-400">Pilih Preset...</option>
+                        {LOCATION_PRESETS.map((p, i) => <option key={i} value={i} className="bg-gray-900 text-white">{p.name}</option>)}
                       </select>
                       <button className="text-red-500 hover:text-red-400 text-lg leading-none" onClick={() => removeDest(idx)} title="Hapus">&times;</button>
                     </div>
