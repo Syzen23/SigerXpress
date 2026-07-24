@@ -43,13 +43,41 @@ interface RouteMapProps {
   trafficSegments?: TrafficSegment[];
 }
 
+// Client-side helper to determine traffic status deterministically
+const getClientTrafficStatus = (startName: string, endName: string): "clear" | "warning" | "congested" => {
+  const s = startName.toLowerCase();
+  const e = endName.toLowerCase();
+  
+  if ((s.includes("bandar lampung") && e.includes("bakauheni")) || (s.includes("bakauheni") && e.includes("bandar lampung"))) {
+    return "congested";
+  }
+  if ((s.includes("kotabumi") && e.includes("kopi liwa")) || (s.includes("kopi liwa") && e.includes("kotabumi"))) {
+    return "congested";
+  }
+  if ((s.includes("metro") && e.includes("bakauheni")) || (s.includes("bakauheni") && e.includes("metro"))) {
+    return "warning";
+  }
+  return "clear";
+};
+
+// Client-side Haversine helper for popup details
+const haversineDistance = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
+  const R = 6371; // km
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = 
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+};
+
 // Custom SVG Marker Creator
 const createCustomIcon = (color: string, isOrigin: boolean) => {
   const pinSvg = `
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="36" height="36">
-      <!-- Pin background drop shadow -->
       <ellipse cx="12" cy="22" rx="4" ry="1.5" fill="#000000" opacity="0.3"/>
-      <!-- Pin path -->
       <path fill="${color}" stroke="#ffffff" stroke-width="1.5" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
       ${isOrigin ? `<circle cx="12" cy="9" r="3" fill="#ffffff"/>` : ''}
     </svg>
@@ -80,17 +108,24 @@ function ChangeView({ bounds }: { bounds: L.LatLngBoundsExpression }) {
 }
 
 export default function RouteMap({ origin, destinations, optimalSequence, trafficSegments }: RouteMapProps) {
-  // Collect all coordinates to set map bounds
+  // Collect all coordinates and names
   const allPoints: [number, number][] = [];
+  const allNames: string[] = [];
   
   const oLat = parseFloat(origin.lat as string) || 0;
   const oLng = parseFloat(origin.lng as string) || 0;
-  if (!isNaN(oLat) && !isNaN(oLng)) allPoints.push([oLat, oLng]);
+  if (!isNaN(oLat) && !isNaN(oLng)) {
+    allPoints.push([oLat, oLng]);
+    allNames.push(origin.name);
+  }
 
   destinations.forEach(d => {
     const dLat = parseFloat(d.lat as string) || 0;
     const dLng = parseFloat(d.lng as string) || 0;
-    if (!isNaN(dLat) && !isNaN(dLng)) allPoints.push([dLat, dLng]);
+    if (!isNaN(dLat) && !isNaN(dLng)) {
+      allPoints.push([dLat, dLng]);
+      allNames.push(d.name);
+    }
   });
 
   // Calculate default center and bounds
@@ -111,6 +146,21 @@ export default function RouteMap({ origin, destinations, optimalSequence, traffi
     return "#00F0FF"; // clear
   };
 
+  // Build the background network (all possible connections between nodes)
+  const backgroundLegs: { from: [number, number], to: [number, number], fromName: string, toName: string, status: string }[] = [];
+  const n = allPoints.length;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      backgroundLegs.push({
+        from: allPoints[i],
+        to: allPoints[j],
+        fromName: allNames[i],
+        toName: allNames[j],
+        status: getClientTrafficStatus(allNames[i], allNames[j])
+      });
+    }
+  }
+
   return (
     <div className="w-full h-[400px] sm:h-[500px] rounded-2xl overflow-hidden border border-[var(--color-border)] shadow-xl relative z-0">
       <MapContainer 
@@ -127,6 +177,34 @@ export default function RouteMap({ origin, destinations, optimalSequence, traffi
 
         {/* Fit bounds dynamically */}
         {bounds && <ChangeView bounds={bounds} />}
+
+        {/* 1. Background Network: Render all possible segments as thin and faded lines */}
+        {backgroundLegs.map((leg, idx) => {
+          const dist = haversineDistance(leg.from[0], leg.from[1], leg.to[0], leg.to[1]);
+          const statusText = leg.status === "congested" ? "Macet Parah" : (leg.status === "warning" ? "Renovasi Jalan" : "Lancar");
+          
+          return (
+            <Polyline
+              key={`bg-leg-${idx}`}
+              positions={[leg.from, leg.to]}
+              pathOptions={{
+                color: getTrafficColor(leg.status),
+                weight: 3.5,
+                opacity: 0.35, // Clearer, but still background
+                dashArray: "4, 8", // Dashed convention for inactive/alternative routes
+              }}
+            >
+              <Popup>
+                <div className="text-xs text-gray-800 p-0.5">
+                  <p className="font-extrabold mb-1">Rute Alternatif / Inaktif</p>
+                  <p className="font-semibold text-gray-600 mb-1">{leg.fromName} &rarr; {leg.toName}</p>
+                  <p className="mb-0.5">Status: <span className="font-bold uppercase" style={{ color: getTrafficColor(leg.status) }}>{statusText}</span></p>
+                  <p>Jarak: <span className="font-bold">{dist.toFixed(2)} KM</span></p>
+                </div>
+              </Popup>
+            </Polyline>
+          );
+        })}
 
         {/* Markers */}
         {allPoints.map((pos, idx) => {
@@ -154,7 +232,7 @@ export default function RouteMap({ origin, destinations, optimalSequence, traffi
         {!optimalSequence && manualRoute.length > 1 && (
           <Polyline
             positions={manualRoute}
-            pathOptions={{ color: "#9ca3af", weight: 3, dashArray: "5, 10" }}
+            pathOptions={{ color: "#9ca3af", weight: 3, opacity: 0.6, dashArray: "5, 10" }}
           />
         )}
 

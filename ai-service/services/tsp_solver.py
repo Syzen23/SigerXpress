@@ -58,11 +58,11 @@ def _haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
 
 def build_distance_matrix(
     coords: list[tuple[float, float]],
+    names: list[str],
 ) -> list[list[int]]:
     """
-    Build a symmetric distance matrix from a list of (lat, lng) tuples.
-    Distances are in **metres** (integers) because OR-Tools works best
-    with integer cost values.
+    Build a symmetric distance matrix from a list of (lat, lng) tuples,
+    applying a penalty multiplier for traffic conditions.
     """
     n = len(coords)
     matrix: list[list[int]] = []
@@ -73,7 +73,15 @@ def build_distance_matrix(
                 row.append(0)
             else:
                 km = _haversine_km(coords[i][0], coords[i][1], coords[j][0], coords[j][1])
-                row.append(int(km * 1_000))  # convert to metres for OR-Tools precision
+                status = get_traffic_status(names[i], names[j])
+                
+                penalty = 1.0
+                if status == "congested":
+                    penalty = 2.0  # 2x distance penalty
+                elif status == "warning":
+                    penalty = 1.3  # 1.3x distance penalty
+                    
+                row.append(int((km * penalty) * 1_000))
         matrix.append(row)
     return matrix
 
@@ -82,14 +90,15 @@ def build_distance_matrix(
 # OR-Tools TSP Solver
 # ---------------------------------------------------------------------------
 
-def solve_tsp(coords: list[tuple[float, float]]) -> SolverResult:
+def solve_tsp(coords: list[tuple[float, float]], names: list[str]) -> SolverResult:
     """
-    Solve the Travelling Salesperson Problem for the given coordinates.
+    Solve the Travelling Salesperson Problem for the given coordinates and traffic conditions.
 
     Parameters
     ----------
     coords : list of (lat, lng) tuples.
              Index 0 is always the origin/depot.
+    names : list of location names corresponding to coords.
 
     Returns
     -------
@@ -105,7 +114,7 @@ def solve_tsp(coords: list[tuple[float, float]]) -> SolverResult:
             total_distance_km=round(total_km, 2),
         )
 
-    distance_matrix = build_distance_matrix(coords)
+    distance_matrix = build_distance_matrix(coords, names)
 
     # OR-Tools routing setup
     manager = pywrapcp.RoutingIndexManager(n, 1, 0)  # 1 vehicle, depot=0
@@ -145,34 +154,46 @@ def solve_tsp(coords: list[tuple[float, float]]) -> SolverResult:
     # Extract ordered route from solution
     ordered: list[int] = []
     index = routing.Start(0)
-    total_distance_m = 0
     while not routing.IsEnd(index):
         node = manager.IndexToNode(index)
         ordered.append(node)
-        previous_index = index
         index = solution.Value(routing.NextVar(index))
-        total_distance_m += routing.GetArcCostForVehicle(previous_index, index, 0)
-
-    total_km = total_distance_m / 1_000.0
+        
+    # Calculate actual physical distance (without traffic penalties)
+    actual_total_km = 0.0
+    for i in range(len(ordered) - 1):
+        actual_total_km += _haversine_km(*coords[ordered[i]], *coords[ordered[i + 1]])
+    
+    # Add return to origin
+    if len(ordered) > 1:
+        actual_total_km += _haversine_km(*coords[ordered[-1]], *coords[ordered[0]])
 
     return SolverResult(
         ordered_indices=ordered,
-        total_distance_km=round(total_km, 2),
+        total_distance_km=round(actual_total_km, 2),
     )
 
 
 import random
+import hashlib
 
 def get_traffic_status(start_name: str, end_name: str) -> str:
-    """Mock traffic status for a route segment."""
-    end_lower = end_name.lower()
+    """Deterministic traffic status based on segment names for simulation."""
+    s = start_name.lower()
+    e = end_name.lower()
     
-    # Proposal requirement: 'congested' (macet Bakauheni)
-    if "bakauheni" in end_lower:
+    # Macet (Congested / Red)
+    if ("bandar lampung" in s and "bakauheni" in e) or ("bakauheni" in s and "bandar lampung" in e):
+        return "congested"
+    if ("kotabumi" in s and "kopi liwa" in e) or ("kopi liwa" in s and "kotabumi" in e):
         return "congested"
         
-    # 'warning' (renovasi jalan) or 'clear' randomly, heavily weighted to clear
-    return random.choices(["clear", "warning", "congested"], weights=[70, 20, 10])[0]
+    # Renovasi (Warning / Yellow)
+    if ("metro" in s and "bakauheni" in e) or ("bakauheni" in s and "metro" in e):
+        return "warning"
+        
+    # Default Clear (Cyan)
+    return "clear"
 
 # ---------------------------------------------------------------------------
 # Fuel estimation helpers

@@ -51,13 +51,14 @@ async def optimize_route(payload: RouteOptimizeRequest) -> RouteOptimizeResponse
     coords: list[tuple[float, float]] = [
         (loc.lat, loc.lng) for loc in all_locations
     ]
+    names: list[str] = [loc.name for loc in all_locations]
 
     # --- 2. Naive distance (for fuel-saving comparison) ----------------------
     naive_km = naive_route_distance(coords)
 
     # --- 3. Solve TSP --------------------------------------------------------
     try:
-        result = solve_tsp(coords)
+        result = solve_tsp(coords, names)
     except Exception as exc:
         raise HTTPException(
             status_code=500,
