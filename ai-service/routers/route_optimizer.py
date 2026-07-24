@@ -10,12 +10,15 @@ from schemas.route_schema import (
     RouteOptimizeRequest,
     RouteOptimizeResponse,
     RouteStop,
+    TrafficSegment,
 )
 from services.tsp_solver import (
     AVG_SPEED_KMH,
     solve_tsp,
     naive_route_distance,
     estimate_fuel_saved,
+    get_traffic_status,
+    _haversine_km,
 )
 
 router = APIRouter(tags=["Route Optimization"])
@@ -80,8 +83,30 @@ async def optimize_route(payload: RouteOptimizeRequest) -> RouteOptimizeResponse
 
     estimated_hours = round(result.total_distance_km / AVG_SPEED_KMH, 2)
 
+    # --- 6. Build Traffic Segments -------------------------------------------
+    traffic_segments: list[TrafficSegment] = []
+    n_stops = len(optimal_sequence)
+    for i in range(n_stops):
+        start_stop = optimal_sequence[i]
+        end_stop = optimal_sequence[(i + 1) % n_stops]  # Closed loop back to origin
+        
+        dist = _haversine_km(start_stop.lat, start_stop.lng, end_stop.lat, end_stop.lng)
+        status = get_traffic_status(start_stop.name, end_stop.name)
+        
+        traffic_segments.append(
+            TrafficSegment(
+                start_idx=i,
+                end_idx=(i + 1) % n_stops,
+                start_name=start_stop.name,
+                end_name=end_stop.name,
+                status=status,
+                distance_km=round(dist, 2)
+            )
+        )
+
     return RouteOptimizeResponse(
         optimal_sequence=optimal_sequence,
+        traffic_segments=traffic_segments,
         total_distance_km=result.total_distance_km,
         estimated_time_hours=estimated_hours,
         fuel_saved_liters=fuel_saved_l,

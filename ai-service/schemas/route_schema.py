@@ -66,10 +66,21 @@ class RouteStop(BaseModel):
     lng: float
 
 
+class TrafficSegment(BaseModel):
+    """Traffic condition between two stops."""
+
+    start_idx: int
+    end_idx: int
+    start_name: str
+    end_name: str
+    status: str  # "clear", "warning", "congested"
+    distance_km: float
+
 class RouteOptimizeResponse(BaseModel):
     """Response body for POST /optimize-route."""
 
     optimal_sequence: list[RouteStop]
+    traffic_segments: list[TrafficSegment]
     total_distance_km: float
     estimated_time_hours: float
     fuel_saved_liters: float

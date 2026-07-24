@@ -24,8 +24,18 @@ interface RouteStop {
   lng?: number;
 }
 
+interface TrafficSegment {
+  start_idx: int;
+  end_idx: int;
+  start_name: string;
+  end_name: string;
+  status: "clear" | "warning" | "congested";
+  distance_km: number;
+}
+
 interface RouteResult {
   optimal_sequence: RouteStop[];
+  traffic_segments: TrafficSegment[];
   total_distance_km: number;
   estimated_time_hours: number;
   fuel_saved_liters: number;
@@ -34,11 +44,19 @@ interface RouteResult {
 
 const EMPTY_DEST = (): Location => ({ name: "", lat: "", lng: "" });
 
+const LOCATION_PRESETS = [
+  { name: "Gudang Bandar Lampung", lat: "-5.4292", lng: "105.2611" },
+  { name: "Hub Bakauheni", lat: "-5.8708", lng: "105.7533" },
+  { name: "Toko Metro", lat: "-5.1131", lng: "105.3067" },
+  { name: "Pasar Kotabumi", lat: "-4.8286", lng: "104.8829" },
+  { name: "Sentra Kopi Liwa", lat: "-5.0345", lng: "104.0754" }
+];
+
 export default function RouteTab({ onError }: { onError: (msg: string) => void }) {
-  const [origin, setOrigin] = useState<Location>({ name: "Gudang Jakarta", lat: "-6.2088", lng: "106.8456" });
+  const [origin, setOrigin] = useState<Location>({ name: "Gudang Bandar Lampung", lat: "-5.4292", lng: "105.2611" });
   const [destinations, setDestinations] = useState<Location[]>([
-    { name: "Toko Bogor", lat: "-6.5971", lng: "106.8060" },
-    { name: "Toko Bandung", lat: "-6.9175", lng: "107.6191" },
+    { name: "Hub Bakauheni", lat: "-5.8708", lng: "105.7533" },
+    { name: "Toko Metro", lat: "-5.1131", lng: "105.3067" },
   ]);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<RouteResult | null>(null);
@@ -97,11 +115,25 @@ export default function RouteTab({ onError }: { onError: (msg: string) => void }
 
           {/* Origin */}
           <div className="mb-5">
-            <label className="text-xs text-[var(--color-text-muted)] mb-1.5 block">Titik Asal (Gudang)</label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-xs text-[var(--color-text-muted)] block">Titik Asal (Gudang)</label>
+              <select 
+                className="text-xs bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-secondary)] rounded p-1 outline-none"
+                value=""
+                onChange={(e) => {
+                  if(!e.target.value) return;
+                  const loc = LOCATION_PRESETS[parseInt(e.target.value)];
+                  setOrigin({ name: loc.name, lat: loc.lat, lng: loc.lng });
+                }}
+              >
+                <option value="">Pilih dari Preset...</option>
+                {LOCATION_PRESETS.map((p, i) => <option key={i} value={i}>{p.name}</option>)}
+              </select>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <input className="input-field" placeholder="Nama lokasi" value={origin.name} onChange={(e) => updateOrigin("name", e.target.value)} />
-              <input className="input-field" placeholder="Latitude" value={origin.lat} onChange={(e) => updateOrigin("lat", e.target.value)} />
-              <input className="input-field" placeholder="Longitude" value={origin.lng} onChange={(e) => updateOrigin("lng", e.target.value)} />
+              <input className="input-field" placeholder="Lat (misal: -6.2088)" value={origin.lat} onChange={(e) => updateOrigin("lat", e.target.value)} />
+              <input className="input-field" placeholder="Lng (misal: 106.8456)" value={origin.lng} onChange={(e) => updateOrigin("lng", e.target.value)} />
             </div>
           </div>
 
@@ -113,11 +145,32 @@ export default function RouteTab({ onError }: { onError: (msg: string) => void }
             </div>
             <div className="space-y-3 max-h-[320px] overflow-y-auto pr-1">
               {destinations.map((dest, idx) => (
-                <div key={idx} className="grid grid-cols-[1fr_0.7fr_0.7fr_auto] gap-2 items-center">
-                  <input className="input-field" placeholder={`Tujuan ${idx + 1}`} value={dest.name} onChange={(e) => updateDest(idx, "name", e.target.value)} />
-                  <input className="input-field" placeholder="Lat" value={dest.lat} onChange={(e) => updateDest(idx, "lat", e.target.value)} />
-                  <input className="input-field" placeholder="Lng" value={dest.lng} onChange={(e) => updateDest(idx, "lng", e.target.value)} />
-                  <button className="btn-danger" onClick={() => removeDest(idx)} title="Hapus">&times;</button>
+                <div key={idx} className="flex flex-col gap-2 p-3 bg-[var(--color-surface)] rounded-xl border border-[var(--color-border)]">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs font-medium text-[var(--color-text-secondary)]">Tujuan {idx + 1}</span>
+                    <div className="flex items-center gap-2">
+                      <select 
+                        className="text-xs bg-[var(--color-background)] border border-[var(--color-border)] text-[var(--color-text-secondary)] rounded p-1 outline-none"
+                        value=""
+                        onChange={(e) => {
+                          if(!e.target.value) return;
+                          const loc = LOCATION_PRESETS[parseInt(e.target.value)];
+                          const updated = [...destinations];
+                          updated[idx] = { name: loc.name, lat: loc.lat, lng: loc.lng };
+                          setDestinations(updated);
+                        }}
+                      >
+                        <option value="">Pilih Preset...</option>
+                        {LOCATION_PRESETS.map((p, i) => <option key={i} value={i}>{p.name}</option>)}
+                      </select>
+                      <button className="text-red-500 hover:text-red-400 text-lg leading-none" onClick={() => removeDest(idx)} title="Hapus">&times;</button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input className="input-field !py-1.5" placeholder={`Nama Lokasi`} value={dest.name} onChange={(e) => updateDest(idx, "name", e.target.value)} />
+                    <input className="input-field !py-1.5" placeholder="Lat (misal: -6.2088)" value={dest.lat} onChange={(e) => updateDest(idx, "lat", e.target.value)} />
+                    <input className="input-field !py-1.5" placeholder="Lng (misal: 106.8456)" value={dest.lng} onChange={(e) => updateDest(idx, "lng", e.target.value)} />
+                  </div>
                 </div>
               ))}
             </div>
@@ -134,6 +187,7 @@ export default function RouteTab({ onError }: { onError: (msg: string) => void }
             origin={origin} 
             destinations={destinations} 
             optimalSequence={result?.optimal_sequence} 
+            trafficSegments={result?.traffic_segments}
           />
         </div>
       </div>

@@ -8,7 +8,7 @@ Handles: Route Optimization, Warehouse Optimization, Vehicle-Cargo Matching.
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from routers import route_optimizer, warehouse_optimizer, vehicle_matcher
+from routers import route_optimizer, warehouse_optimizer, vehicle_matcher, forecasting_router
 
 app = FastAPI(
     title="MARTA AI-Service",
@@ -38,6 +38,7 @@ app.add_middleware(
 app.include_router(route_optimizer.router)
 app.include_router(warehouse_optimizer.router)
 app.include_router(vehicle_matcher.router)
+app.include_router(forecasting_router.router)
 
 
 # ---------------------------------------------------------------------------
