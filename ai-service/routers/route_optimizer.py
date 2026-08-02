@@ -54,7 +54,7 @@ async def optimize_route(payload: RouteOptimizeRequest) -> RouteOptimizeResponse
     names: list[str] = [loc.name for loc in all_locations]
 
     # --- 2. Naive distance (for fuel-saving comparison) ----------------------
-    naive_km = naive_route_distance(coords)
+    naive_km, naive_cost = naive_route_distance(coords, names)
 
     # --- 3. Solve TSP --------------------------------------------------------
     try:
@@ -66,7 +66,7 @@ async def optimize_route(payload: RouteOptimizeRequest) -> RouteOptimizeResponse
         ) from exc
 
     # --- 4. Fuel savings -----------------------------------------------------
-    fuel_saved_l, fuel_saved_pct = estimate_fuel_saved(result.total_distance_km, naive_km)
+    fuel_saved_l, fuel_saved_pct = estimate_fuel_saved(result.total_cost_km, naive_cost)
 
     # --- 5. Build response ---------------------------------------------------
     optimal_sequence: list[RouteStop] = []

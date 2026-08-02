@@ -96,3 +96,4 @@ class WarehouseOptimizeResponse(BaseModel):
     space_utilization_pct: float
     total_racks_used: int
     remaining_capacity_pct: float
+    rack_grid: list[list[dict]]
