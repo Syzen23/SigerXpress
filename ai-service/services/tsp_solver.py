@@ -34,6 +34,8 @@ class SolverResult:
 
     ordered_indices: list[int]   # Indices into the original location list (0 = origin)
     total_distance_km: float
+    total_cost_km: float
+
 
 
 # ---------------------------------------------------------------------------
@@ -77,7 +79,7 @@ def build_distance_matrix(
                 
                 penalty = 1.0
                 if status == "congested":
-                    penalty = 2.0  # 2x distance penalty
+                    penalty = 2.0  # 2.0x distance penalty
                 elif status == "warning":
                     penalty = 1.3  # 1.3x distance penalty
                     
@@ -143,12 +145,19 @@ def solve_tsp(coords: list[tuple[float, float]], names: list[str]) -> SolverResu
 
     if solution is None:
         # Fallback: return original order if solver fails
-        total_km = sum(
-            _haversine_km(*coords[i], *coords[i + 1]) for i in range(n - 1)
-        )
+        total_km = 0.0
+        total_cost = 0.0
+        for i in range(n - 1):
+            total_km += _haversine_km(*coords[i], *coords[i + 1])
+            total_cost += distance_matrix[i][i+1] / 1000.0
+        if n > 1:
+            total_km += _haversine_km(*coords[n-1], *coords[0])
+            total_cost += distance_matrix[n-1][0] / 1000.0
+            
         return SolverResult(
             ordered_indices=list(range(n)),
             total_distance_km=round(total_km, 2),
+            total_cost_km=round(total_cost, 2),
         )
 
     # Extract ordered route from solution
@@ -161,16 +170,21 @@ def solve_tsp(coords: list[tuple[float, float]], names: list[str]) -> SolverResu
         
     # Calculate actual physical distance (without traffic penalties)
     actual_total_km = 0.0
+    actual_total_cost = 0.0
+    
     for i in range(len(ordered) - 1):
         actual_total_km += _haversine_km(*coords[ordered[i]], *coords[ordered[i + 1]])
+        actual_total_cost += distance_matrix[ordered[i]][ordered[i + 1]] / 1000.0
     
     # Add return to origin
     if len(ordered) > 1:
         actual_total_km += _haversine_km(*coords[ordered[-1]], *coords[ordered[0]])
+        actual_total_cost += distance_matrix[ordered[-1]][ordered[0]] / 1000.0
 
     return SolverResult(
         ordered_indices=ordered,
         total_distance_km=round(actual_total_km, 2),
+        total_cost_km=round(actual_total_cost, 2),
     )
 
 
@@ -217,15 +231,21 @@ def estimate_fuel_saved(optimized_km: float, naive_km: float) -> tuple[float, fl
     return round(max(saved_liters, 0.0), 2), round(max(saved_pct, 0.0), 2)
 
 
-def naive_route_distance(coords: list[tuple[float, float]]) -> float:
-    """Total distance if destinations are visited in the original input order (including return)."""
-    total = 0.0
+def naive_route_distance(coords: list[tuple[float, float]], names: list[str]) -> tuple[float, float]:
+    """Total distance and total cost if destinations are visited in the original input order."""
+    total_km = 0.0
+    total_cost = 0.0
     n = len(coords)
+    
+    distance_matrix = build_distance_matrix(coords, names)
+    
     for i in range(n - 1):
-        total += _haversine_km(*coords[i], *coords[i + 1])
+        total_km += _haversine_km(*coords[i], *coords[i + 1])
+        total_cost += distance_matrix[i][i+1] / 1000.0
     
     # Add return to origin to match OR-Tools closed loop
     if n > 1:
-        total += _haversine_km(*coords[-1], *coords[0])
+        total_km += _haversine_km(*coords[-1], *coords[0])
+        total_cost += distance_matrix[n-1][0] / 1000.0
         
-    return round(total, 2)
+    return round(total_km, 2), round(total_cost, 2)

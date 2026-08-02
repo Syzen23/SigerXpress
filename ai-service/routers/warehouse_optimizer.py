@@ -71,4 +71,5 @@ async def optimize_warehouse(
         space_utilization_pct=result.space_utilization_pct,
         total_racks_used=result.total_racks_used,
         remaining_capacity_pct=result.remaining_capacity_pct,
+        rack_grid=result.rack_grid,
     )
