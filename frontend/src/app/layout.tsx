@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MARTA-EXPRESS AI | Smart Logistics Control Center",
+  title: "SIGER-XPRESS AI | Smart Logistics Control Center",
   description:
     "AI-powered Smart Logistics dashboard for route optimization, warehouse management, and vehicle-cargo matching. Built for COMPFEST 18.",
 };

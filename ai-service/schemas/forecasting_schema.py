@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 class DemandPredictRequest(BaseModel):
     """Request body for POST /predict-demand."""
-    commodity: str = Field(..., description="Name of the commodity (e.g., Kopi Liwa, Pisang, Lada)")
+    commodity: str = Field(..., description="Name of the commodity (e.g., Kopi Robusta Lampung)")
     months: int = Field(6, ge=3, le=24, description="Number of months to forecast")
 
 
@@ -17,6 +17,7 @@ class ForecastPoint(BaseModel):
     month: str
     predicted_volume_tons: float
     is_spike: bool
+    is_historical: bool = False
 
 
 class DemandPredictResponse(BaseModel):
@@ -24,4 +25,8 @@ class DemandPredictResponse(BaseModel):
     commodity: str
     forecast_data: list[ForecastPoint]
     average_volume_tons: float
+    total_volume_tons: float
+    peak_month: str
+    peak_growth_pct: float
+    fleet_recommendation: str
     recommendations: list[str]

@@ -1,5 +1,5 @@
 /**
- * MARTA-EXPRESS Backend
+ * SIGER-XPRESS Backend
  * =====================
  * Lightweight, synchronous API proxy between Frontend (Next.js)
  * and AI-Service (FastAPI).
@@ -46,6 +46,7 @@ app.use("/api/v1", healthRouter);
 app.use("/api/v1", routeRouter);
 app.use("/api/v1", warehouseRouter);
 app.use("/api/v1", vehicleRouter);
+app.use("/api/v1/demand", forecastingRouter);
 
 // --- Global Error Handler (must be last) ---
 app.use(errorHandler);
@@ -54,12 +55,12 @@ app.use(errorHandler);
 // Start Server
 // ---------------------------------------------------------------------------
 app.listen(PORT, () => {
-  console.log(`[MARTA Backend] Server running on http://localhost:${PORT}`);
-  console.log(`[MARTA Backend] API base path: /api/v1`);
+  console.log(`[Siger-Xpress Backend] Server running on http://localhost:${PORT}`);
+  console.log(`[Siger-Xpress Backend] API base path: /api/v1`);
   console.log(
-    `[MARTA Backend] AI-Service URL: ${process.env.AI_SERVICE_URL || "http://localhost:8000"}`
+    `[Siger-Xpress Backend] AI-Service URL: ${process.env.AI_SERVICE_URL || "http://localhost:8000"}`
   );
-  console.log(`[MARTA Backend] CORS origin: ${CORS_ORIGIN}`);
+  console.log(`[Siger-Xpress Backend] CORS origin: ${CORS_ORIGIN}`);
 });
 
 export default app;
