@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import LoadingSpinner from "./LoadingSpinner";
 import MetricCard from "./MetricCard";
@@ -90,6 +90,23 @@ export default function RouteTab({ onError }: { onError: (msg: string) => void }
   ]);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<RouteResult | null>(null);
+  const [simulationStep, setSimulationStep] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (simulationStep !== null && result?.traffic_segments) {
+      if (simulationStep < result.traffic_segments.length) {
+        const timer = setTimeout(() => {
+          setSimulationStep((s) => (s !== null ? s + 1 : null));
+        }, 1500); // 1.5 detik per segment
+        return () => clearTimeout(timer);
+      } else {
+        const timer = setTimeout(() => {
+          setSimulationStep(null); // Selesai, kembali tampilkan semua
+        }, 3000);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [simulationStep, result]);
 
   const addDest = () => {
     setResult(null); // Clear map lines
@@ -101,12 +118,14 @@ export default function RouteTab({ onError }: { onError: (msg: string) => void }
   };
   const updateDest = (idx: number, field: keyof Location, value: string) => {
     setResult(null); // Clear map lines
+    setSimulationStep(null);
     const updated = [...destinations];
     updated[idx] = { ...updated[idx], [field]: value };
     setDestinations(updated);
   };
   const updateOrigin = (field: keyof Location, value: string) => {
     setResult(null); // Clear map lines
+    setSimulationStep(null);
     setOrigin({ ...origin, [field]: value });
   };
 
@@ -115,6 +134,7 @@ export default function RouteTab({ onError }: { onError: (msg: string) => void }
 
     setLoading(true);
     setResult(null);
+    setSimulationStep(null);
     try {
       const res = await fetch(`${API_BASE}/route/optimize`, {
         method: "POST",
@@ -144,9 +164,10 @@ export default function RouteTab({ onError }: { onError: (msg: string) => void }
 
   return (
     <div className="animate-fade-in-up">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-        {/* --- FORM --- */}
-        <div className="glass-card p-6 flex flex-col h-full">
+      {/* --- ROW 1: FORM & MAP --- */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* LEFT COLUMN: FORM */}
+        <div className="glass-card p-6 flex flex-col">
           <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider mb-5">
             Input Data Rute
           </h3>
@@ -244,54 +265,81 @@ export default function RouteTab({ onError }: { onError: (msg: string) => void }
           </button>
         </div>
 
-        {/* --- MAP --- */}
-        <div className="flex flex-col h-full">
+        {/* RIGHT COLUMN: MAP */}
+        <div className="glass-card h-full min-h-[500px] overflow-hidden relative">
           <RouteMap 
             origin={origin} 
             destinations={destinations} 
             optimalSequence={result?.optimal_sequence} 
-            trafficSegments={result?.traffic_segments}
+            trafficSegments={simulationStep === null ? result?.traffic_segments : result?.traffic_segments.slice(0, simulationStep)}
           />
+          
+          {/* SIMULATION BUTTON */}
+          {result && simulationStep === null && (
+            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[400] animate-fade-in-up">
+              <button 
+                onClick={() => setSimulationStep(1)}
+                className="bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] text-white font-bold py-2 px-5 rounded-full shadow-[0_0_15px_var(--color-primary)] transition-all flex items-center gap-2 text-sm"
+              >
+                ▶ Simulasi Step-by-Step
+              </button>
+            </div>
+          )}
+          {result && simulationStep !== null && (
+            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[400]">
+              <div className="bg-gray-900/90 border border-[var(--color-primary)] text-white font-bold py-2 px-5 rounded-full shadow-[0_0_15px_rgba(0,0,0,0.5)] flex items-center gap-2 text-sm">
+                ⏳ Rute {Math.min(simulationStep, result.traffic_segments.length)} / {result.traffic_segments.length}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* --- LOADING --- */}
-      {loading && <LoadingSpinner text="Mengkalkulasi rute optimal dengan AI..." />}
+      {/* --- ROW 2: RESULTS --- */}
+      {/* LOADING */}
+      {loading && <div className="mt-6"><LoadingSpinner text="Mengkalkulasi rute optimal dengan AI..." /></div>}
 
-      {/* --- RESULT --- */}
+      {/* RESULT */}
       {result && (
-        <div className="animate-fade-in-up">
-          {/* Metrics */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div className="animate-fade-in-up mt-6 space-y-6">
+          {/* Metrics - Full Width */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCard icon={"\u{1F4CF}"} label="Total Jarak" value={result.total_distance_km} unit="KM" />
-            <MetricCard icon={"\u{23F1}\u{FE0F}"} label="Estimasi Waktu" value={result.estimated_time_hours} unit="Jam" />
+            <MetricCard icon={"\u{23F1}\u{FE0F}"} label="Topographical ETA" value={result.estimated_time_hours} unit="Jam" />
             <MetricCard icon={"\u26FD"} label="BBM Dihemat" value={result.fuel_saved_liters} unit="Liter" />
             <MetricCard icon={"\u{1F4CA}"} label="Efisiensi BBM" value={result.fuel_saved_pct} unit="%" />
           </div>
 
-          {/* Route Sequence */}
-          <div className="glass-card p-6">
+          {/* Route Sequence - Pure Inline */}
+          <div className="glass-card p-6 overflow-x-auto">
             <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider mb-4">
               Urutan Rute Optimal
             </h3>
-            <div className="space-y-3">
+            <div className="flex items-center min-w-max gap-4 pb-2">
               {result.optimal_sequence.map((stop, idx) => (
                 <div key={idx} className="flex items-center gap-4">
-                  <div className={`flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold
-                    ${stop.type === "origin"
-                      ? "bg-[var(--color-primary)] text-white"
-                      : "bg-[var(--color-surface)] text-[var(--color-text-secondary)] border border-[var(--color-border)]"}`}>
-                    {stop.order}
+                  <div className="flex items-center gap-3 bg-[var(--color-surface)] border border-[var(--color-border)] rounded-full pr-4 p-1.5 shadow-sm">
+                    <div className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold
+                      ${stop.type === "origin"
+                        ? "bg-[var(--color-primary)] text-white shadow-[0_0_10px_var(--color-primary)]"
+                        : "bg-gray-800 text-[var(--color-text-secondary)]"}`}>
+                      {stop.order}
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-[var(--color-text)] whitespace-nowrap">{stop.name}</p>
+                      <p className="text-[10px] text-[var(--color-text-muted)] uppercase tracking-wide">
+                        {stop.type === "origin" ? "Titik Asal" : `Tujuan ke-${stop.order - 1}`}
+                      </p>
+                    </div>
                   </div>
-                  {idx > 0 && (
-                    <div className="absolute ml-[17px] -mt-8 w-px h-4 bg-[var(--color-border)]" />
+                  {/* Arrow to next stop */}
+                  {idx < result.optimal_sequence.length - 1 && (
+                    <div className="text-[var(--color-primary)] opacity-70">
+                      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                      </svg>
+                    </div>
                   )}
-                  <div>
-                    <p className="text-sm font-medium text-[var(--color-text)]">{stop.name}</p>
-                    <p className="text-xs text-[var(--color-text-muted)]">
-                      {stop.type === "origin" ? "Titik Asal" : `Tujuan ke-${stop.order - 1}`}
-                    </p>
-                  </div>
                 </div>
               ))}
             </div>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, Tooltip } from "react-leaflet";
+import { useEffect, useRef, useState } from "react";
+import { MapContainer, TileLayer, Marker, Polyline, Tooltip, useMap, Popup } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 
@@ -43,35 +43,74 @@ interface RouteMapProps {
   trafficSegments?: TrafficSegment[];
 }
 
-// Client-side helper to determine traffic status deterministically
-const getClientTrafficStatus = (startName: string, endName: string): "clear" | "warning" | "congested" => {
-  const s = startName.toLowerCase();
-  const e = endName.toLowerCase();
-  
-  if ((s.includes("bandar lampung") && e.includes("bakauheni")) || (s.includes("bakauheni") && e.includes("bandar lampung"))) {
-    return "congested";
-  }
-  if ((s.includes("kotabumi") && e.includes("kopi liwa")) || (s.includes("kopi liwa") && e.includes("kotabumi"))) {
-    return "congested";
-  }
-  if ((s.includes("metro") && e.includes("bakauheni")) || (s.includes("bakauheni") && e.includes("metro"))) {
-    return "warning";
-  }
-  return "clear";
-};
+// ---------------------------------------------------------------------------
+// Known traffic problem corridors (visual indicators on map)
+// ---------------------------------------------------------------------------
+const TRAFFIC_CORRIDORS: { from: [number, number]; to: [number, number]; label: string; status: "congested" | "warning" }[] = [
+  { from: [-5.4292, 105.2611], to: [-5.8708, 105.7533], label: "⚠ Macet: B.Lampung ↔ Bakauheni", status: "congested" },
+  { from: [-4.8286, 104.8829], to: [-5.0345, 104.0754], label: "⚠ Macet: Kotabumi ↔ Liwa", status: "congested" },
+  { from: [-5.1131, 105.3067], to: [-4.8286, 104.8829], label: "⚠ Renovasi: Metro ↔ Kotabumi", status: "warning" },
+];
 
-// Client-side Haversine helper for popup details
-const haversineDistance = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
-  const R = 6371; // km
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = 
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
-    Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-};
+// ---------------------------------------------------------------------------
+// Dynamic Segment — straight at low zoom, curved (OSRM) at high zoom
+// ---------------------------------------------------------------------------
+function DynamicSegment({ start, end, color, status, distance, startName, endName }: {
+  start: [number, number];
+  end: [number, number];
+  color: string;
+  status: string;
+  distance: number;
+  startName: string;
+  endName: string;
+}) {
+  const map = useMap();
+  const [zoom, setZoom] = useState(map.getZoom());
+  const [osrmPositions, setOsrmPositions] = useState<[number, number][] | null>(null);
+  const fetchedRef = useRef(false);
+
+  useEffect(() => {
+    const handler = () => setZoom(map.getZoom());
+    map.on("zoomend", handler);
+    return () => { map.off("zoomend", handler); };
+  }, [map]);
+
+  useEffect(() => {
+    if (zoom >= 10 && !fetchedRef.current) {
+      fetchedRef.current = true;
+      const url = `https://router.project-osrm.org/route/v1/driving/${start[1]},${start[0]};${end[1]},${end[0]}?overview=full&geometries=geojson`;
+      fetch(url)
+        .then(r => r.json())
+        .then(data => {
+          if (data.routes?.[0]) {
+            const coords: [number, number][] = data.routes[0].geometry.coordinates.map(
+              (c: [number, number]) => [c[1], c[0]]
+            );
+            setOsrmPositions(coords);
+          }
+        })
+        .catch(() => {/* keep straight fallback */});
+    }
+  }, [zoom, start, end]);
+
+  const useCurved = zoom >= 10 && osrmPositions !== null;
+  const positions = useCurved ? osrmPositions : [start, end];
+
+  const statusLabel = status === "congested" ? "Macet" : status === "warning" ? "Renovasi" : "Lancar";
+
+  return (
+    <Polyline positions={positions} pathOptions={{ color, weight: 6, opacity: 0.8 }}>
+      <Tooltip sticky>
+        <div className="text-xs">
+          <p className="font-bold">{startName} &rarr; {endName}</p>
+          <p>Status: <span className="uppercase font-semibold" style={{ color }}>{statusLabel}</span></p>
+          <p>Jarak: {distance} KM</p>
+          {useCurved && <p className="text-[10px] text-gray-500 mt-1 italic">Rute riil via OSRM</p>}
+        </div>
+      </Tooltip>
+    </Polyline>
+  );
+}
 
 // Custom SVG Marker Creator
 const createCustomIcon = (color: string, isOrigin: boolean) => {
@@ -93,25 +132,31 @@ const createCustomIcon = (color: string, isOrigin: boolean) => {
   });
 };
 
-const originIcon = createCustomIcon("#10B981", true);       // Glowing Emerald for Warehouse
-const destinationIcon = createCustomIcon("#0EA5E9", false); // Sky Blue for Stores
+const originIcon = createCustomIcon("#10B981", true);
+const destinationIcon = createCustomIcon("#0EA5E9", false);
 
-// Custom hook to automatically adjust map bounds
-function ChangeView({ bounds }: { bounds: L.LatLngBoundsExpression }) {
+// ---------------------------------------------------------------------------
+// ViewFitter — fits all markers in view.
+// ---------------------------------------------------------------------------
+function ViewFitter({ points }: { points: [number, number][] }) {
   const map = useMap();
+  const prevKey = useRef("");
+
   useEffect(() => {
-    if (bounds) {
-      map.fitBounds(bounds, { padding: [50, 50] });
+    const key = JSON.stringify(points);
+    if (points.length > 0 && key !== prevKey.current) {
+      prevKey.current = key;
+      const bounds = L.latLngBounds(points);
+      map.fitBounds(bounds, { padding: [50, 50], maxZoom: 9 });
     }
-  }, [bounds, map]);
+  }, [points, map]);
   return null;
 }
 
 export default function RouteMap({ origin, destinations, optimalSequence, trafficSegments }: RouteMapProps) {
-  // Collect all coordinates and names
   const allPoints: [number, number][] = [];
   const allNames: string[] = [];
-  
+
   const oLat = parseFloat(origin.lat as string) || 0;
   const oLng = parseFloat(origin.lng as string) || 0;
   if (!isNaN(oLat) && !isNaN(oLng)) {
@@ -128,94 +173,87 @@ export default function RouteMap({ origin, destinations, optimalSequence, traffi
     }
   });
 
-  // Calculate default center and bounds
-  const center: [number, number] = allPoints.length > 0 ? allPoints[0] : [-5.4292, 105.2611]; // Lampung center
-  const bounds = allPoints.length > 0 ? L.latLngBounds(allPoints) : undefined;
+  const center: [number, number] = allPoints.length > 0 ? allPoints[0] : [-5.4292, 105.2611];
 
-  // Prepare manual route (origin -> dest1 -> dest2 -> ... -> origin)
+  // Pre-analysis preview route
   const manualRoute: [number, number][] = [];
   if (allPoints.length > 0) {
     allPoints.forEach(p => manualRoute.push(p));
-    if (allPoints.length > 1) manualRoute.push(allPoints[0]); // closed loop
+    if (allPoints.length > 1) manualRoute.push(allPoints[0]);
   }
 
-  // Get color for traffic status
   const getTrafficColor = (status: string) => {
-    if (status === "congested") return "#FF3366";
-    if (status === "warning") return "#FFD700";
-    return "#00F0FF"; // clear
+    if (status === "congested") return "#FF3366"; // Red/Pink
+    if (status === "warning") return "#FFD700";   // Yellow
+    return "#10B981"; // Emerald Green for Clear (was cyan)
   };
 
-  // Build the background network (all possible connections between nodes)
-  const backgroundLegs: { from: [number, number], to: [number, number], fromName: string, toName: string, status: string }[] = [];
-  const n = allPoints.length;
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      backgroundLegs.push({
-        from: allPoints[i],
-        to: allPoints[j],
-        fromName: allNames[i],
-        toName: allNames[j],
-        status: getClientTrafficStatus(allNames[i], allNames[j])
-      });
-    }
-  }
-
   return (
-    <div className="w-full h-[400px] sm:h-[500px] rounded-2xl overflow-hidden border border-[var(--color-border)] shadow-xl relative z-0">
-      <MapContainer 
-        center={center} 
-        zoom={9} 
-        scrollWheelZoom={false} 
+    <div className="w-full h-full absolute inset-0">
+      <MapContainer
+        center={center}
+        zoom={9}
+        scrollWheelZoom={true}
         className="w-full h-full"
+        style={{ height: '100%', width: '100%' }}
       >
-        {/* Dark Mode CartoDB TileLayer */}
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
-        {/* Fit bounds dynamically */}
-        {bounds && <ChangeView bounds={bounds} />}
+        {/* LEGEND OVERLAY */}
+        <div className="leaflet-bottom leaflet-left !bottom-20 !left-4 absolute z-[400] pointer-events-none">
+          <div className="bg-white/90 border border-gray-300 rounded shadow-md p-3 text-xs text-gray-800 font-medium pointer-events-auto">
+            <h4 className="font-bold mb-2 border-b pb-1">Status Rute</h4>
+            <div className="flex items-center gap-2 mb-1.5">
+              <div className="w-4 h-1 bg-[#10B981]"></div>
+              <span>Lancar</span>
+            </div>
+            <div className="flex items-center gap-2 mb-1.5">
+              <div className="w-4 h-1 bg-[#FFD700]"></div>
+              <span>Renovasi (Peringatan)</span>
+            </div>
+            <div className="flex items-center gap-2 mb-1.5">
+              <div className="w-4 h-1 bg-[#FF3366]"></div>
+              <span>Macet (Kepadatan)</span>
+            </div>
+            <div className="flex items-center gap-2 border-t pt-1.5 mt-1.5">
+              <div className="w-4 h-1 border-b-2 border-dashed border-[#FF3366]"></div>
+              <span className="text-[10px]">Area Macet (Koridor)</span>
+            </div>
+          </div>
+        </div>
 
-        {/* 1. Background Network: Render all possible segments as thin and faded lines */}
-        {backgroundLegs.map((leg, idx) => {
-          const dist = haversineDistance(leg.from[0], leg.from[1], leg.to[0], leg.to[1]);
-          const statusText = leg.status === "congested" ? "Macet Parah" : (leg.status === "warning" ? "Renovasi Jalan" : "Lancar");
-          
-          return (
-            <Polyline
-              key={`bg-leg-${idx}`}
-              positions={[leg.from, leg.to]}
-              pathOptions={{
-                color: getTrafficColor(leg.status),
-                weight: 3.5,
-                opacity: 0.35, // Clearer, but still background
-                dashArray: "4, 8", // Dashed convention for inactive/alternative routes
-              }}
-            >
-              <Popup>
-                <div className="text-xs text-gray-800 p-0.5">
-                  <p className="font-extrabold mb-1">Rute Alternatif / Inaktif</p>
-                  <p className="font-semibold text-gray-600 mb-1">{leg.fromName} &rarr; {leg.toName}</p>
-                  <p className="mb-0.5">Status: <span className="font-bold uppercase" style={{ color: getTrafficColor(leg.status) }}>{statusText}</span></p>
-                  <p>Jarak: <span className="font-bold">{dist.toFixed(2)} KM</span></p>
-                </div>
-              </Popup>
-            </Polyline>
-          );
-        })}
+        <ViewFitter points={allPoints} />
 
-        {/* Markers */}
+        {/* ---- Traffic corridor indicators (always visible as dashed lines) ---- */}
+        {optimalSequence && TRAFFIC_CORRIDORS.map((corridor, idx) => (
+          <Polyline
+            key={`corridor-${idx}`}
+            positions={[corridor.from, corridor.to]}
+            pathOptions={{
+              color: corridor.status === "congested" ? "#FF3366" : "#FFD700",
+              weight: 3,
+              opacity: 0.35,
+              dashArray: "6, 10",
+            }}
+          >
+            <Popup>
+              <div className="text-xs text-gray-800 p-0.5">
+                <p className="font-extrabold mb-1">{corridor.label}</p>
+                <p className="text-[10px] text-gray-500">Indikator area bermasalah (garis putus-putus)</p>
+              </div>
+            </Popup>
+          </Polyline>
+        ))}
+
+        {/* ---- Markers ---- */}
         {allPoints.map((pos, idx) => {
           const isOrigin = idx === 0;
           const locName = isOrigin ? origin.name : destinations[idx - 1]?.name;
           return (
-            <Marker 
-              key={idx} 
-              position={pos}
-              icon={isOrigin ? originIcon : destinationIcon}
-            >
+            <Marker key={idx} position={pos} icon={isOrigin ? originIcon : destinationIcon}>
               <Tooltip direction="top" offset={[0, -20]} opacity={0.95}>
                 <div className="text-xs font-semibold text-gray-800 p-0.5">
                   <p className="font-extrabold">{locName}</p>
@@ -228,7 +266,7 @@ export default function RouteMap({ origin, destinations, optimalSequence, traffi
           );
         })}
 
-        {/* Polyline: Manual Route (Dashed Grey) */}
+        {/* ---- Pre-analysis preview (grey dashed) ---- */}
         {!optimalSequence && manualRoute.length > 1 && (
           <Polyline
             positions={manualRoute}
@@ -236,26 +274,23 @@ export default function RouteMap({ origin, destinations, optimalSequence, traffi
           />
         )}
 
-        {/* Polylines: Optimal Route segmented by Traffic Status */}
+        {/* ---- Optimal route segments ---- */}
         {optimalSequence && trafficSegments && trafficSegments.map((seg, idx) => {
           const startStop = optimalSequence[seg.start_idx];
           const endStop = optimalSequence[seg.end_idx];
-          
+
           if (startStop.lat && startStop.lng && endStop.lat && endStop.lng) {
             return (
-              <Polyline
+              <DynamicSegment
                 key={`seg-${idx}`}
-                positions={[[startStop.lat, startStop.lng], [endStop.lat, endStop.lng]]}
-                pathOptions={{ color: getTrafficColor(seg.status), weight: 5, opacity: 0.9 }}
-              >
-                <Popup>
-                  <div className="text-xs">
-                    <p className="font-bold">{seg.start_name} &rarr; {seg.end_name}</p>
-                    <p>Status: <span className="uppercase font-semibold" style={{ color: getTrafficColor(seg.status) }}>{seg.status}</span></p>
-                    <p>Jarak: {seg.distance_km} KM</p>
-                  </div>
-                </Popup>
-              </Polyline>
+                start={[startStop.lat, startStop.lng]}
+                end={[endStop.lat, endStop.lng]}
+                color={getTrafficColor(seg.status)}
+                status={seg.status}
+                distance={seg.distance_km}
+                startName={seg.start_name}
+                endName={seg.end_name}
+              />
             );
           }
           return null;

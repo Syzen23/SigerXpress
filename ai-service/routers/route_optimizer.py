@@ -82,11 +82,11 @@ async def optimize_route(payload: RouteOptimizeRequest) -> RouteOptimizeResponse
             )
         )
 
-    estimated_hours = round(result.total_distance_km / AVG_SPEED_KMH, 2)
-
-    # --- 6. Build Traffic Segments -------------------------------------------
+    # --- 6. Build Traffic Segments & Topographical ETA -----------------------
     traffic_segments: list[TrafficSegment] = []
     n_stops = len(optimal_sequence)
+    total_eta_hours = 0.0
+
     for i in range(n_stops):
         start_stop = optimal_sequence[i]
         end_stop = optimal_sequence[(i + 1) % n_stops]  # Closed loop back to origin
@@ -104,6 +104,30 @@ async def optimize_route(payload: RouteOptimizeRequest) -> RouteOptimizeResponse
                 distance_km=round(dist, 2)
             )
         )
+
+        # Topographical Penalty Logic
+        s_name = start_stop.name.lower()
+        e_name = end_stop.name.lower()
+        
+        # Default speed
+        speed = AVG_SPEED_KMH
+        
+        # Pegunungan Liwa (berkelok dan lambat untuk truk berat)
+        if "liwa" in s_name or "liwa" in e_name:
+            speed = 20.0
+        # Tol Trans Sumatera (datar dan cepat)
+        elif ("tol" in s_name or "tol" in e_name) or ("bakauheni" in s_name and "bandar lampung" in e_name) or ("bandar lampung" in s_name and "bakauheni" in e_name):
+            speed = 60.0
+            
+        # Traffic condition penalty
+        if status == "congested":
+            speed *= 0.5
+        elif status == "warning":
+            speed *= 0.75
+            
+        total_eta_hours += (dist / speed)
+
+    estimated_hours = round(total_eta_hours, 2)
 
     return RouteOptimizeResponse(
         optimal_sequence=optimal_sequence,

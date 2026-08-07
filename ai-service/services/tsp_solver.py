@@ -196,17 +196,17 @@ def get_traffic_status(start_name: str, end_name: str) -> str:
     s = start_name.lower()
     e = end_name.lower()
     
-    # Macet (Congested / Red)
+    # Macet (Congested / Red) – koridor padat truk
     if ("bandar lampung" in s and "bakauheni" in e) or ("bakauheni" in s and "bandar lampung" in e):
         return "congested"
     if ("kotabumi" in s and "kopi liwa" in e) or ("kopi liwa" in s and "kotabumi" in e):
         return "congested"
         
-    # Renovasi (Warning / Yellow)
-    if ("metro" in s and "bakauheni" in e) or ("bakauheni" in s and "metro" in e):
+    # Renovasi (Warning / Yellow) - Skenario 3 demonstration
+    if ("metro" in s and "kotabumi" in e) or ("kotabumi" in s and "metro" in e):
         return "warning"
         
-    # Default Clear (Cyan)
+    # Default Clear (Green) – semua jalur lainnya lancar
     return "clear"
 
 # ---------------------------------------------------------------------------
