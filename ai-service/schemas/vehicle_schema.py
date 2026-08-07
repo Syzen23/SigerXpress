@@ -26,6 +26,7 @@ class CargoType(str, Enum):
     HAZARDOUS = "hazardous"
     STANDARD = "standard"
     PERISHABLE = "perishable"
+    DRY_FOOD = "dry_food"
 
 
 class Vehicle(BaseModel):

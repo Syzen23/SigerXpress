@@ -69,6 +69,12 @@ const ZONE_COLORS: Record<string, string> = {
   "Light Load": "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
 };
 
+const ZONE_LABELS: Record<string, string> = {
+  "Heavy Load": "BEBAN BERAT (BAWAH)",
+  "Medium Load": "BEBAN SEDANG (TENGAH)",
+  "Light Load": "CEPAT KELUAR (DEPAN)",
+};
+
 export default function WarehouseTab({ onError }: { onError: (msg: string) => void }) {
   const [dims, setDims] = useState({ length_m: "10", width_m: "10", height_m: "2" });
   const [items, setItems] = useState<CargoItem[]>([
@@ -77,6 +83,8 @@ export default function WarehouseTab({ onError }: { onError: (msg: string) => vo
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<WarehouseResult | null>(null);
   const [activeTab, setActiveTab] = useState<"grid" | "table">("grid");
+  const [currentPage, setCurrentPage] = useState(1);
+  const ROWS_PER_PAGE = 10;
 
   const addItem = () => setItems([...items, EMPTY_ITEM()]);
   const removeItem = (idx: number) => setItems(items.filter((_, i) => i !== idx));
@@ -91,6 +99,7 @@ export default function WarehouseTab({ onError }: { onError: (msg: string) => vo
 
     setLoading(true);
     setResult(null);
+    setCurrentPage(1);
     try {
       const res = await fetch(`${API_BASE}/warehouse/optimize`, {
         method: "POST",
@@ -362,20 +371,46 @@ export default function WarehouseTab({ onError }: { onError: (msg: string) => vo
                           </tr>
                         </thead>
                         <tbody>
-                          {result.rack_allocation.map((alloc, idx) => (
-                            <tr key={idx} className="border-b border-white/5 last:border-0 hover:bg-white/5 transition-colors">
-                              <td className="py-3 px-5 font-medium text-white/90 whitespace-nowrap">{alloc.item}</td>
-                              <td className="py-3 px-5 text-white/50">{alloc.qty}</td>
-                              <td className="py-3 px-5 text-[var(--color-primary-light)] font-mono text-xs whitespace-nowrap">{alloc.assigned_rack}</td>
-                              <td className="py-3 px-5 whitespace-nowrap">
-                                <span className={`inline-flex items-center px-3 py-1 rounded-full text-[10px] uppercase font-bold tracking-wider border ${ZONE_COLORS[alloc.zone] || "bg-gray-500/10 text-gray-400 border-gray-500/20"}`}>
-                                  {alloc.zone}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
+                          {(() => {
+                            const startIndex = (currentPage - 1) * ROWS_PER_PAGE;
+                            const paginatedData = result.rack_allocation.slice(startIndex, startIndex + ROWS_PER_PAGE);
+                            return paginatedData.map((alloc, idx) => (
+                              <tr key={idx} className="border-b border-white/5 last:border-0 hover:bg-white/5 transition-colors">
+                                <td className="py-3 px-5 font-medium text-white/90 whitespace-nowrap">{alloc.item}</td>
+                                <td className="py-3 px-5 text-white/50">{alloc.qty}</td>
+                                <td className="py-3 px-5 text-[var(--color-primary-light)] font-mono text-xs whitespace-nowrap">{alloc.assigned_rack}</td>
+                                <td className="py-3 px-5 whitespace-nowrap">
+                                  <span className={`inline-flex items-center px-3 py-1 rounded-full text-[10px] uppercase font-bold tracking-wider border ${ZONE_COLORS[alloc.zone] || "bg-gray-500/10 text-gray-400 border-gray-500/20"}`}>
+                                    {ZONE_LABELS[alloc.zone] || alloc.zone}
+                                  </span>
+                                </td>
+                              </tr>
+                            ));
+                          })()}
                         </tbody>
                       </table>
+                    </div>
+                    
+                    <div className="flex justify-between items-center mt-4 bg-black/20 p-3 rounded-lg border border-white/5">
+                      <span className="text-xs text-white/50">
+                        Menampilkan {result.rack_allocation.length === 0 ? 0 : (currentPage - 1) * ROWS_PER_PAGE + 1} - {Math.min(currentPage * ROWS_PER_PAGE, result.rack_allocation.length)} dari {result.rack_allocation.length} data
+                      </span>
+                      <div className="flex gap-2">
+                        <button 
+                          className="btn-secondary !py-1 !px-3 !text-xs disabled:opacity-50"
+                          onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                          disabled={currentPage === 1}
+                        >
+                          &larr; Prev
+                        </button>
+                        <button 
+                          className="btn-secondary !py-1 !px-3 !text-xs disabled:opacity-50"
+                          onClick={() => setCurrentPage(p => p + 1)}
+                          disabled={currentPage * ROWS_PER_PAGE >= result.rack_allocation.length}
+                        >
+                          Next &rarr;
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}

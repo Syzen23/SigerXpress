@@ -67,25 +67,50 @@ export default function ForecastingTab({ onError }: { onError: (msg: string) => 
     return null;
   };
 
+  const PRESET_COMMODITIES = [
+    "Arus Truk Penyeberangan Bakauheni",
+    "Kopi Robusta Liwa",
+    "Kopi Robusta Tanggamus",
+    "Pisang Muli Lampung",
+    "Kargo Logistik Campuran",
+  ];
+
+  let totalVolume = 0;
+  let peakMonth = "-";
+  let maxVolume = 0;
+
+  if (result) {
+    result.forecast_data.forEach((item) => {
+      totalVolume += item.predicted_volume_tons;
+      if (item.predicted_volume_tons > maxVolume) {
+        maxVolume = item.predicted_volume_tons;
+        peakMonth = item.month;
+      }
+    });
+  }
+
   return (
-    <div className="animate-fade-in-up">
-      {/* Form Section */}
-      <div className="glass-card p-6 mb-6">
+    <div className="animate-fade-in-up flex flex-col gap-6">
+      {/* ===================== ATAS: FORM INPUT ===================== */}
+      <div className="glass-card p-6">
         <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider mb-5">
           Parameter Prediksi AI
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
           <div>
-            <label className="text-xs text-[var(--color-text-muted)] mb-1.5 block">Komoditas Logistik</label>
-            <input 
-              className="input-field" 
-              placeholder="Contoh: Kopi Liwa, Pisang, Lada" 
-              value={commodity} 
-              onChange={(e) => setCommodity(e.target.value)} 
-            />
+            <label className="text-xs text-[var(--color-text-muted)] mb-1.5 block">Pilih Komoditas / Lintasan</label>
+            <select 
+              className="input-field cursor-pointer w-full"
+              value={commodity}
+              onChange={(e) => setCommodity(e.target.value)}
+            >
+              {PRESET_COMMODITIES.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
           </div>
           <div>
-            <label className="text-xs text-[var(--color-text-muted)] mb-1.5 block">Rentang Waktu (Bulan ke Depan)</label>
+            <label className="text-xs text-[var(--color-text-muted)] mb-1.5 block">Horizon Prediksi (Bulan ke Depan)</label>
             <div className="flex gap-4 items-center">
               <input 
                 type="range" 
@@ -98,25 +123,45 @@ export default function ForecastingTab({ onError }: { onError: (msg: string) => 
               <span className="font-semibold text-sm w-12">{months} Bln</span>
             </div>
           </div>
-        </div>
-        
-        <div className="mt-5">
-          <button className="btn-primary w-full sm:w-auto" onClick={handleSubmit} disabled={loading}>
-            {loading ? "Menganalisis..." : "📈 Prediksi Demand"}
-          </button>
+          <div>
+            <button className="btn-primary w-full" onClick={handleSubmit} disabled={loading}>
+              {loading ? "Menganalisis..." : "📈 Prediksi Demand"}
+            </button>
+          </div>
         </div>
       </div>
 
-      {loading && <LoadingSpinner text="AI sedang menganalisis tren historis & forecasting..." />}
+      {/* ===================== BAWAH: DASHBOARD HASIL ===================== */}
+      <div className="flex flex-col gap-6">
+          {loading && <LoadingSpinner text="AI sedang menganalisis tren historis & forecasting..." />}
 
-      {/* Result Section */}
+          {!result && !loading && (
+            <div className="glass-card p-6 flex flex-col items-center justify-center h-full min-h-[400px] text-gray-500 text-sm text-center">
+              <div className="text-4xl mb-4 opacity-50">📈</div>
+              <p>Belum ada analisis.<br/>Silakan pilih komoditas dan klik Prediksi Demand di sebelah kiri.</p>
+            </div>
+          )}
+
+          {/* Result Section */}
       {result && (
-        <div className="animate-fade-in-up space-y-6">
-          <div className="glass-card p-6">
-            <div className="flex justify-between items-center mb-6">
+        <div className="animate-fade-in-up space-y-6 flex-1">
+          {/* Metric Cards */}
+          <div className="grid grid-cols-2 gap-4">
+            <div className="glass-card p-4 flex flex-col justify-center">
+              <h4 className="text-[10px] uppercase tracking-wider text-[var(--color-text-muted)] mb-1">Total Estimasi Volume</h4>
+              <div className="text-2xl font-bold text-white">{totalVolume.toLocaleString('id-ID')} <span className="text-xs text-white/50">Ton</span></div>
+            </div>
+            <div className="glass-card p-4 flex flex-col justify-center border-orange-500/30 bg-orange-500/5">
+              <h4 className="text-[10px] uppercase tracking-wider text-orange-400/70 mb-1">Bulan Puncak (Peak Month)</h4>
+              <div className="text-2xl font-bold text-orange-400">{peakMonth} <span className="text-xs text-orange-400/50">({maxVolume.toLocaleString('id-ID')} Ton)</span></div>
+            </div>
+          </div>
+
+          <div className="glass-card p-5">
+            <div className="flex justify-between items-center mb-4">
               <div>
                 <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider">
-                  Proyeksi Volume: {result.commodity}
+                  Proyeksi: {result.commodity}
                 </h3>
                 <p className="text-xs text-[var(--color-text-muted)]">Rata-rata: {result.average_volume_tons} Ton/bulan</p>
               </div>
@@ -157,17 +202,17 @@ export default function ForecastingTab({ onError }: { onError: (msg: string) => 
             </div>
           </div>
 
-          <div className="glass-card p-6">
-            <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider mb-4">
-              💡 AI Recommendations
+          <div className="glass-card p-5">
+            <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider mb-4 flex items-center gap-2">
+              <span>💡</span> AI Strategic Actionable Recommendations
             </h3>
             <div className="space-y-3">
               {result.recommendations.map((rec, idx) => (
-                <div key={idx} className="flex gap-3 items-start p-4 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)]">
+                <div key={idx} className="flex gap-3 items-start p-3.5 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)]">
                   <span className="text-xl leading-none mt-0.5">
                     {rec.includes("Waspada") || rec.includes("Prioritaskan") ? "⚠️" : "✅"}
                   </span>
-                  <p className="text-sm font-medium text-[var(--color-text)]">
+                  <p className="text-xs font-medium text-[var(--color-text)] leading-relaxed">
                     {rec}
                   </p>
                 </div>
@@ -176,6 +221,7 @@ export default function ForecastingTab({ onError }: { onError: (msg: string) => 
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

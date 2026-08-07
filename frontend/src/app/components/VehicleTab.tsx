@@ -40,11 +40,11 @@ const VEHICLE_TYPES = [
 ];
 
 const CARGO_TYPES = [
-  { value: "frozen", label: "Beku" },
-  { value: "perishable", label: "Mudah Busuk" },
-  { value: "fragile", label: "Rapuh" },
-  { value: "hazardous", label: "Berbahaya" },
-  { value: "standard", label: "Standar" },
+  { value: "frozen", label: "Beku (Sensitif Suhu / Pangan)" },
+  { value: "perishable", label: "Mudah Busuk (Sensitif / Pangan)" },
+  { value: "fragile", label: "Rapuh (Non-Pangan)" },
+  { value: "hazardous", label: "Berbahaya/Kimia (Non-Pangan)" },
+  { value: "standard", label: "Standar (Non-Pangan)" },
 ];
 
 const SIMULATION_SCENARIOS = [
@@ -102,6 +102,17 @@ const SIMULATION_SCENARIOS = [
       { name: "Mesin Pabrik", type: "standard", weight_kg: "3000" },
       { name: "Bahan Kimia", type: "hazardous", weight_kg: "500" },
       { name: "Surat Penting", type: "standard", weight_kg: "5" },
+    ],
+  },
+  {
+    name: "Skenario 5: Bahaya Kontaminasi Silang (Pangan vs Kimia)",
+    vehicles: [
+      { name: "Box Truck Bersama", type: "box", max_weight_kg: "2000" },
+    ],
+    cargo: [
+      { name: "Keripik Pisang & Beras", type: "dry_food", weight_kg: "500" },
+      { name: "Pupuk Kimia Pertanian", type: "hazardous", weight_kg: "800" },
+      { name: "Kopi Kemasan UKM", type: "dry_food", weight_kg: "200" },
     ],
   },
 ];
@@ -369,7 +380,15 @@ export default function VehicleTab({ onError }: { onError: (msg: string) => void
                           </span>
                         </div>
                       </div>
-                      <p className="text-[11px] text-white/40 leading-relaxed">{match.reason}</p>
+                      <p className={`text-[11px] leading-relaxed mt-2 ${
+                        match.reason.includes("Safety Warning") 
+                          ? "text-red-400 font-bold" 
+                          : match.reason.includes("LTL") 
+                            ? "text-[var(--color-primary-light)] font-semibold" 
+                            : "text-white/40"
+                      }`}>
+                        {match.reason}
+                      </p>
                     </div>
                   ))}
                 </div>

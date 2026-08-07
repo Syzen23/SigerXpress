@@ -46,6 +46,7 @@ app.use("/api/v1", healthRouter);
 app.use("/api/v1", routeRouter);
 app.use("/api/v1", warehouseRouter);
 app.use("/api/v1", vehicleRouter);
+app.use("/api/v1", forecastingRouter);
 
 // --- Global Error Handler (must be last) ---
 app.use(errorHandler);

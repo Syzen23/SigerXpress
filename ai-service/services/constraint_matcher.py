@@ -61,6 +61,13 @@ TEMP_COMPAT: dict[str, dict[str, bool]] = {
         "pickup": True,
         "trailer": True,
     },
+    "dry_food": {
+        "refrigerated": True,
+        "box": True,
+        "motorcycle": True,
+        "pickup": True,
+        "trailer": True,
+    },
 }
 
 # Type suitability score (0.0 to 1.0) — how well does the vehicle type
@@ -71,6 +78,7 @@ TYPE_SUITABILITY: dict[str, dict[str, float]] = {
     "fragile":   {"refrigerated": 0.7, "box": 1.0, "motorcycle": 0.2, "pickup": 0.6, "trailer": 0.5},
     "hazardous": {"refrigerated": 0.2, "box": 0.8, "motorcycle": 0.0, "pickup": 0.3, "trailer": 1.0},
     "standard":  {"refrigerated": 0.5, "box": 0.8, "motorcycle": 0.9, "pickup": 0.7, "trailer": 0.6},
+    "dry_food":  {"refrigerated": 0.6, "box": 0.9, "motorcycle": 0.6, "pickup": 0.8, "trailer": 0.5},
 }
 
 # Human-readable reasons for temperature constraints
@@ -80,6 +88,7 @@ TEMP_REASONS: dict[str, str] = {
     "fragile": "Enclosed vehicle suitable for fragile items",
     "hazardous": "Specialised enclosed vehicle required for hazardous materials",
     "standard": "General-purpose vehicle suitable for standard cargo",
+    "dry_food": "Clean enclosed vehicle required for food products",
 }
 
 # Scoring weights
@@ -163,40 +172,59 @@ def _score_pair(
 # Main matching algorithm
 # ---------------------------------------------------------------------------
 
+@dataclass
+class VehicleState:
+    name: str
+    type: str
+    max_weight_kg: float
+    remaining_weight_kg: float
+    loaded_cargo_types: set[str]
+    cargos_loaded: int
+
+
 def match_vehicles_cargo(
     vehicles: list[dict],
     cargo_items: list[dict],
 ) -> MatchingResult:
     """
-    Match each cargo item to the best available vehicle.
-
-    Uses a greedy assignment: for each cargo item (processed in input order),
-    score against all *available* vehicles, pick the highest-scoring one.
-
-    Parameters
-    ----------
-    vehicles : list of dicts {name, type, max_weight_kg}
-    cargo_items : list of dicts {name, type, weight_kg}
-
-    Returns
-    -------
-    MatchingResult with matches, unmatched cargo, and fleet utilisation.
+    Match each cargo item to the best available vehicle supporting LTL consolidation
+    and anti-cross-contamination rules.
     """
-    # Track which vehicles are still available
-    available: dict[str, dict] = {v["name"]: dict(v) for v in vehicles}
+    v_states: dict[str, VehicleState] = {
+        v["name"]: VehicleState(
+            name=v["name"],
+            type=v["type"],
+            max_weight_kg=v["max_weight_kg"],
+            remaining_weight_kg=v["max_weight_kg"],
+            loaded_cargo_types=set(),
+            cargos_loaded=0,
+        )
+        for v in vehicles
+    }
 
     matches: list[dict] = []
     unmatched: list[str] = []
 
     for cargo in cargo_items:
         best: MatchCandidate | None = None
+        cargo_is_food = cargo["type"] in ("frozen", "perishable", "dry_food")
+        cargo_is_haz = cargo["type"] == "hazardous"
 
-        for v_name, v_data in available.items():
+        for v_name, v_data in v_states.items():
+            # 1) Anti-Cross-Contamination Rule
+            has_food = any(t in v_data.loaded_cargo_types for t in ("frozen", "perishable", "dry_food"))
+            has_haz = "hazardous" in v_data.loaded_cargo_types
+
+            if cargo_is_food and has_haz:
+                continue  # Skip: Food cannot mix with hazardous
+            if cargo_is_haz and has_food:
+                continue  # Skip: Hazardous cannot mix with food
+
             score, reason, hard_fail = _score_pair(
                 cargo_type=cargo["type"],
                 cargo_weight=cargo["weight_kg"],
-                vehicle_type=v_data["type"],
-                vehicle_max_weight=v_data["max_weight_kg"],
+                vehicle_type=v_data.type,
+                vehicle_max_weight=v_data.remaining_weight_kg,
             )
 
             if hard_fail:
@@ -205,7 +233,7 @@ def match_vehicles_cargo(
             candidate = MatchCandidate(
                 cargo_name=cargo["name"],
                 vehicle_name=v_name,
-                vehicle_type=v_data["type"],
+                vehicle_type=v_data.type,
                 cargo_type=cargo["type"],
                 score=score,
                 reason=reason,
@@ -216,28 +244,43 @@ def match_vehicles_cargo(
                 best = candidate
 
         if best is not None:
+            v_data = v_states[best.vehicle_name]
+            
+            # Determine if this is a shared LTL load
+            is_ltl_shared = v_data.cargos_loaded > 0
+            sharing_text = " (LTL Consolidation)" if is_ltl_shared else ""
+
+            v_data.remaining_weight_kg -= cargo["weight_kg"]
+            v_data.loaded_cargo_types.add(cargo["type"])
+            v_data.cargos_loaded += 1
+
             matches.append({
                 "cargo": best.cargo_name,
                 "assigned_vehicle": best.vehicle_name,
                 "status": "Matched",
                 "match_score": best.score,
-                "reason": best.reason,
+                "reason": best.reason + sharing_text,
             })
-            # Remove vehicle from available pool (1:1 assignment)
-            available.pop(best.vehicle_name, None)
         else:
+            # Determine reason for failure
+            fail_reason = "Tidak ada kendaraan yang muat atau sesuai"
+            if cargo_is_food and any("hazardous" in v.loaded_cargo_types for v in v_states.values()):
+                fail_reason = "⚠️ AI Safety Warning: Bahaya Kontaminasi Silang (Pangan vs Berbahaya)"
+            elif cargo_is_haz and any(t in v.loaded_cargo_types for t in ("frozen", "perishable", "dry_food") for v in v_states.values()):
+                fail_reason = "⚠️ AI Safety Warning: Bahaya Kontaminasi Silang (Berbahaya vs Pangan)"
+
             matches.append({
                 "cargo": cargo["name"],
                 "assigned_vehicle": "-",
                 "status": "Unmatched",
                 "match_score": 0.0,
-                "reason": "No compatible vehicle available",
+                "reason": fail_reason,
             })
             unmatched.append(cargo["name"])
 
     # Fleet utilisation
     total_vehicles = len(vehicles)
-    used_vehicles = total_vehicles - len(available)
+    used_vehicles = sum(1 for v in v_states.values() if v.cargos_loaded > 0)
     utilization = round((used_vehicles / total_vehicles) * 100, 2) if total_vehicles > 0 else 0.0
 
     return MatchingResult(
