@@ -72,7 +72,7 @@ export default function Home() {
         <header className="glass-card p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex flex-col items-center sm:items-start text-center sm:text-left">
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-[var(--color-primary-light)] to-[var(--color-accent)] bg-clip-text text-transparent">
-              MARTA-EXPRESS AI
+              SIGER-XPRESS AI
             </h1>
             <p className="text-xs text-[var(--color-text-muted)] font-medium mt-1">
               Smart Logistics & Distribution Control Center
@@ -153,7 +153,7 @@ export default function Home() {
 
         {/* Footer */}
         <footer className="text-center py-4 text-xs text-[var(--color-text-muted)] font-medium">
-          MARTA-EXPRESS AI &copy; 2026. COMPFEST 18 AI Innovation Challenge (AIC).
+          SIGER-XPRESS AI &copy; 2026. COMPFEST 18 AI Innovation Challenge (AIC).
         </footer>
 
       </div>

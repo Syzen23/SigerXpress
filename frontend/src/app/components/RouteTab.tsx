@@ -54,7 +54,7 @@ const LOCATION_PRESETS = [
 
 const SIMULATION_SCENARIOS = [
   {
-    name: "Skenario 1: Hanya Kemacetan (Gudang B. Lampung <-> Hub Bakauheni)",
+    name: "Skenario 1: Kemacetan (Gudang B. Lampung \u2794 Bakauheni \u2794 Metro)",
     origin: { name: "Gudang Bandar Lampung", lat: "-5.4292", lng: "105.2611" },
     destinations: [
       { name: "Hub Bakauheni", lat: "-5.8708", lng: "105.7533" },
