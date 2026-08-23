@@ -1,0 +1,45 @@
+version: "3.8"
+
+services:
+  ai-service:
+    build:
+      context: ./ai-service
+    container_name: siger-ai-service
+    ports:
+      - "8000:8000"
+    environment:
+      - PORT=8000
+    networks:
+      - siger_network
+
+  backend:
+    build:
+      context: ./backend
+    container_name: siger-backend
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - AI_SERVICE_URL=http://ai-service:8000
+      - CORS_ORIGIN=http://localhost:3000
+    depends_on:
+      - ai-service
+    networks:
+      - siger_network
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: siger-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_BASE=http://localhost:5000/api/v1
+    depends_on:
+      - backend
+    networks:
+      - siger_network
+
+networks:
+  siger_network:
+    driver: bridge

@@ -25,8 +25,8 @@ interface RouteStop {
 }
 
 interface TrafficSegment {
-  start_idx: int;
-  end_idx: int;
+  start_idx: number;
+  end_idx: number;
   start_name: string;
   end_name: string;
   status: "clear" | "warning" | "congested";

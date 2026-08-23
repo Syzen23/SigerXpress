@@ -132,7 +132,7 @@ export default function WarehouseTab({ onError }: { onError: (msg: string) => vo
     }
   };
 
-  let gridTooltips: string[] = [];
+ let gridTooltips: Record<string, string> = {};
   if (result && result.rack_grid) {
     const racksMap: Record<string, { zone: string; items: RackAllocation[] }> = {};
     result.rack_allocation.forEach(alloc => {
