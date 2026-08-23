@@ -1,80 +1,37 @@
-# 📖 GUIDEBOOK SUMMARY: COMPFEST 18 — AI INNOVATION CHALLENGE (AIC)
+# 🚀 SIGER-XPRESS AI | Smart Logistics Control Center
+
+**COMPFEST 18 AI Innovation Challenge (AIC)**
+
+SIGER-XPRESS AI adalah sebuah purwarupa (prototype) dasbor kendali logistik pintar berbasis kecerdasan buatan. Aplikasi ini dirancang khusus untuk menyelesaikan 4 pilar masalah logistik nyata di Provinsi Lampung: Inefisiensi Rute, Penataan Gudang (Dead Space), Konsolidasi Muatan LTL (Less-than-Truckload), dan Prediksi Lonjakan Permintaan Kargo.
 
 ---
 
-## 🎯 Topic & Theme Context
+## 🛠️ Prasyarat Sistem (Prerequisites)
 
-- **Tema Utama:** AI for the Backbone of the Economy
-- **Tujuan:** Merancang dan membangun inovasi berbasis AI untuk menyelesaikan permasalahan nyata di sektor rantai nilai bisnis, industri, dan perdagangan Indonesia.
-- **Sub-Tema Terpilih:** Smart Logistics (Gudang & Distribusi) — Penerapan AI pada rantai pasok pasca-produksi untuk mengoptimalkan pergerakan barang, efisiensi gudang, dan distribusi armada darat di Indonesia.
+Untuk menjalankan aplikasi ini dengan lancar di komputer lokal Anda, pastikan sistem sudah terinstal:
 
----
-
-## ⛔ Batasan Teknis MVP (Aturan Mutlak Penyisihan)
-
-> Panitia COMPFEST melarang keras sistem yang overbuilt. AI Agent wajib mematuhi batasan MVP berikut:
-
-### Frontend (UI/UX)
-
-- Hanya berfokus pada alur interaksi inti: **Menerima Input pengguna → Menampilkan Output dari AI**.
-- **DILARANG** membuat fitur pelengkap seperti:
-  - Sistem autentikasi (login/register)
-  - Dashboard analitik tingkat lanjut
-  - Halaman riwayat penggunaan
-
-### Backend & Arsitektur
-
-- Wajib berfokus pada **pemrosesan interaksi sinkron**.
-- **DILARANG** mengimplementasikan:
-  - Background jobs (queue/antrean)
-  - Pipeline pencatatan data otomatis (automated logging)
-  - Database terdistribusi
-- Arsitektur wajib **modular** (pemisahan terisolasi antara Frontend, Backend, dan AI-Service).
-- Seluruh sistem lokal **WAJIB** dapat dijalankan menggunakan `docker-compose`.
-
-### Model AI & Algoritma
-
-- Berfokus pada **fungsionalitas inferensi utama** (core inference) dengan parameter statis saat demonstrasi.
-- **DILARANG** menyertakan:
-  - Sistem pembaruan otomatis (auto-tuning)
-  - Skrip pengujian massal (bulk testing scripts)
-  - Loop umpan balik otomatis (auto-feedback loop) pada repositori penyisihan
-- **Diperbolehkan** menggunakan model API / pre-trained model, namun wajib dilakukan fine-tuning / penyesuaian khusus sesuai fitur inovasi tim.
+1. **[Docker Desktop](https://docs.docker.com/desktop/)** (Rekomendasi utama agar tidak perlu install Python/NodeJS manual)
+2. **Koneksi Internet Aktif** (Untuk memuat peta interaktif dari Leaflet/OpenStreetMap di UI)
+3. RAM Minimal: 4GB (Rekomendasi 8GB)
 
 ---
 
-## 📦 Deliverables & Git Conventions
+## 🐳 Panduan Menjalankan Aplikasi (Deployment)
 
-> **Batas Akhir: 25 Agustus 2026, 23.55 WIB**
+Aplikasi ini menggunakan arsitektur _Microservices_ (Frontend Next.js, Backend Express, dan AI Service FastAPI). Semua layanan sudah dibungkus menggunakan Docker agar mudah dijalankan (Plug & Play).
 
-### Aturan Commit Git
+1. Buka Terminal / Command Prompt.
+2. Arahkan direktori (Cwd) ke folder **root** aplikasi (tempat file `docker-compose.yml` berada).
+3. Jalankan perintah berikut untuk mengunduh dependensi dan menyalakan server:
+   ```bash
+   docker-compose up -d --build
+   ```
+4. Tunggu beberapa saat hingga proses build selesai. Anda bisa mengecek status kontainer melalui aplikasi Docker Desktop.
 
-Setiap perubahan kode wajib menggunakan standar **Conventional Commits**:
+Jika Docker sudah berjalan, Anda dapat mengakses:
 
-| Prefix | Deskripsi |
-|--------|-----------|
-| `feat: <deskripsi>` | Penambahan fitur baru |
-| `fix: <deskripsi>` | Perbaikan bug |
-| `refactor: <deskripsi>` | Perubahan struktur kode tanpa mengubah fungsionalitas |
+UI Dashboard Utama (Juri Tes Disini): http://localhost:3000
+Backend Proxy API: http://localhost:5000
+AI Model API (FastAPI Docs): http://localhost:8000/docs
 
-### Berkas Submisi
-
-1. **Link Repository GitHub** — Visibility Public + `README.md` Setup Guide + `docker-compose.yml`
-2. **Link Video Proof of Work** — Maksimal 7 menit, YouTube Unlisted, menunjukkan jalannya MVP secara lokal
-3. **Link Video Promosi Inovasi** — Maksimal 5 menit, YouTube Public
-4. **PDF Proposal Inovasi** — Maksimal 20 halaman, tanpa menyebut identitas institusi/kampus
-
----
-
-## 📊 Bobot Penilaian Juri
-
-| Bobot | Aspek Penilaian |
-|-------|----------------|
-| **25%** | Implementasi Teknologi & Kematangan Arsitektur — Kesesuaian stack, kebersihan core inference, arsitektur modular, dan kejelasan README |
-| **20%** | Orisinalitas & Dampak Sosial — Keunikan solusi AI dan relevansi urgensi masalah logistik di Indonesia |
-| **15%** | Kesiapan MVP untuk Babak Final — Ruang lingkup MVP pas (tidak overbuilt / underbuilt) dan fleksibilitas arsitektur |
-| **15%** | Video Promosi — Kejelasan storytelling dan kemampuan mengomunikasikan solusi AI |
-| **15%** | Kualitas Proposal & Proses Pengembangan — Rincian metodologi, alur dataset, alur integrasi model, dan argumen berbasis data |
-| **10%** | Relevansi dengan Tema — Relevansi AI terhadap tema Backbone of the Economy |
-| **3.5%** | Bonus Value & Governance |
-| **1.5%** | Presensi AIC Talks |
+(Untuk mematikan aplikasi, gunakan perintah docker-compose down)
