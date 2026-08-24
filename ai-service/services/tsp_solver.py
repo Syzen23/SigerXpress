@@ -23,7 +23,7 @@ from ortools.constraint_solver import pywrapcp, routing_enums_pb2
 # Constants
 # ---------------------------------------------------------------------------
 EARTH_RADIUS_KM = 6_371.0
-AVG_SPEED_KMH = 40.0       # Average truck speed (mixed road conditions)
+AVG_SPEED_KMH = 40.0       # Average truck speed (mixed road coditions)
 AVG_FUEL_KM_PER_L = 4.0    # Average fuel consumption: 1 liter per 4 km
 SOLVER_TIME_LIMIT_S = 5     # OR-Tools solver time limit in seconds
 
@@ -196,17 +196,29 @@ def get_traffic_status(start_name: str, end_name: str) -> str:
     s = start_name.lower()
     e = end_name.lower()
     
+<<<<<<< HEAD
     # Macet (Congested / Red)
+=======
+    # Macet (Congested / Red) – koridor padat truk
+>>>>>>> d19cd2cc854672b58c5c7a87382cb4517c4f9e8d
     if ("bandar lampung" in s and "bakauheni" in e) or ("bakauheni" in s and "bandar lampung" in e):
         return "congested"
     if ("kotabumi" in s and "kopi liwa" in e) or ("kopi liwa" in s and "kotabumi" in e):
         return "congested"
         
+<<<<<<< HEAD
     # Renovasi (Warning / Yellow)
     if ("metro" in s and "bakauheni" in e) or ("bakauheni" in s and "metro" in e):
         return "warning"
         
     # Default Clear (Cyan)
+=======
+    # Renovasi (Warning / Yellow) - Skenario 3 demonstration
+    if ("metro" in s and "kotabumi" in e) or ("kotabumi" in s and "metro" in e):
+        return "warning"
+        
+    # Default Clear (Green) – semua jalur lainnya lancar
+>>>>>>> d19cd2cc854672b58c5c7a87382cb4517c4f9e8d
     return "clear"
 
 # ---------------------------------------------------------------------------
