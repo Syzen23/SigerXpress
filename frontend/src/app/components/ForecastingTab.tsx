@@ -1,10 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import LoadingSpinner from "./LoadingSpinner";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, Cell } from "recharts";
 
-const API_BASE = "http://localhost:5000/api/v1";
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:5000/api/v1";
 
 interface ForecastPoint {
   month: string;
@@ -19,17 +18,87 @@ interface DemandResult {
   recommendations: string[];
 }
 
+const PRESET_COMMODITIES = [
+  "Arus Truk Penyeberangan Bakauheni",
+  "Kopi Liwa",
+  "Kopi Robusta Tanggamus",
+  "Pisang Muli Lampung",
+  "Kargo Logistik Campuran",
+];
+
+const SIMULATION_SCENARIOS = [
+  { name: "Optimasi Rute Zig-Zag Lampung", commodity: "Kopi Liwa", months: 6 },
+  { name: "Lonjakan Penyeberangan Bakauheni", commodity: "Arus Truk Penyeberangan Bakauheni", months: 8 },
+  { name: "Distribusi Komoditas UKM", commodity: "Pisang Muli Lampung", months: 6 },
+  { name: "Kargo Campuran Regional", commodity: "Kargo Logistik Campuran", months: 12 },
+];
+
+const formatNumber = (value: number, digits = 2) =>
+  value.toLocaleString("id-ID", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+
 export default function ForecastingTab({ onError }: { onError: (msg: string) => void }) {
-  const [commodity, setCommodity] = useState<string>("Kopi Liwa");
-  const [months, setMonths] = useState<number>(6);
+  const [commodityPreset, setCommodityPreset] = useState("Kopi Liwa");
+  const [commodity, setCommodity] = useState("Kopi Liwa");
+  const [months, setMonths] = useState("6");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<DemandResult | null>(null);
 
+  const metrics = useMemo(() => {
+    if (!result || result.forecast_data.length === 0) {
+      return {
+        totalVolume: 0,
+        peakMonth: "0",
+        peakVolume: 0,
+        maxVolume: 1,
+      };
+    }
+
+    return result.forecast_data.reduce(
+      (acc, item) => {
+        const volume = Number(item.predicted_volume_tons) || 0;
+        acc.totalVolume += volume;
+        acc.maxVolume = Math.max(acc.maxVolume, volume);
+        if (volume > acc.peakVolume) {
+          acc.peakVolume = volume;
+          acc.peakMonth = item.month;
+        }
+        return acc;
+      },
+      { totalVolume: 0, peakMonth: "-", peakVolume: 0, maxVolume: 1 }
+    );
+  }, [result]);
+
+  const applyCommodityPreset = (value: string) => {
+    setCommodityPreset(value);
+    setCommodity(value);
+    setResult(null);
+  };
+
+  const applyScenario = (scenarioIndex: string) => {
+    if (!scenarioIndex) return;
+    const scenario = SIMULATION_SCENARIOS[parseInt(scenarioIndex)];
+    setCommodityPreset(scenario.commodity);
+    setCommodity(scenario.commodity);
+    setMonths(String(scenario.months));
+    setResult(null);
+  };
+
   const handleSubmit = async () => {
+    const parsedMonths = parseInt(months);
+
     if (!commodity.trim()) {
-      onError("Silakan masukkan nama komoditas.");
+      onError("Silakan masukkan nama komoditas atau lintasan.");
       return;
     }
+
+    if (Number.isNaN(parsedMonths) || parsedMonths < 3 || parsedMonths > 24) {
+      onError("Prediksi bulan harus berada di rentang 3 sampai 24 bulan.");
+      return;
+    }
+
     setLoading(true);
     setResult(null);
 
@@ -37,7 +106,7 @@ export default function ForecastingTab({ onError }: { onError: (msg: string) => 
       const res = await fetch(`${API_BASE}/demand/predict`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ commodity, months }),
+        body: JSON.stringify({ commodity, months: parsedMonths }),
       });
 
       if (!res.ok) {
@@ -53,175 +122,175 @@ export default function ForecastingTab({ onError }: { onError: (msg: string) => 
     }
   };
 
-  const CustomTooltip = ({ active, payload, label }: any) => {
-    if (active && payload && payload.length) {
-      const isSpike = payload[0].payload.is_spike;
-      return (
-        <div className={`p-3 rounded-lg border ${isSpike ? "bg-red-50 border-red-200" : "bg-white border-gray-200"} shadow-lg text-xs`}>
-          <p className="font-bold mb-1 text-gray-800">{label}</p>
-          <p className="text-gray-600">Volume: <span className="font-semibold text-[var(--color-primary)]">{payload[0].value} Ton</span></p>
-          {isSpike && <p className="text-red-500 font-semibold mt-1">⚠️ Lonjakan Terdeteksi</p>}
-        </div>
-      );
-    }
-    return null;
-  };
-
-  const PRESET_COMMODITIES = [
-    "Arus Truk Penyeberangan Bakauheni",
-    "Kopi Robusta Liwa",
-    "Kopi Robusta Tanggamus",
-    "Pisang Muli Lampung",
-    "Kargo Logistik Campuran",
-  ];
-
-  let totalVolume = 0;
-  let peakMonth = "-";
-  let maxVolume = 0;
-
-  if (result) {
-    result.forecast_data.forEach((item) => {
-      totalVolume += item.predicted_volume_tons;
-      if (item.predicted_volume_tons > maxVolume) {
-        maxVolume = item.predicted_volume_tons;
-        peakMonth = item.month;
-      }
-    });
-  }
+  const chartData = result?.forecast_data || [];
+  const chartScaleMax = Math.max(100, Math.ceil(metrics.maxVolume / 25) * 25);
+  const yAxisTicks = [1, 0.75, 0.5, 0.25, 0].map((ratio) => chartScaleMax * ratio);
+  const averageLinePosition = result
+    ? Math.min(100, Math.max(0, (result.average_volume_tons / chartScaleMax) * 100))
+    : 0;
 
   return (
-    <div className="animate-fade-in-up flex flex-col gap-6">
-      {/* ===================== ATAS: FORM INPUT ===================== */}
-      <div className="glass-card p-6">
-        <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider mb-5">
-          Parameter Prediksi AI
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
-          <div>
-            <label className="text-xs text-[var(--color-text-muted)] mb-1.5 block">Pilih Komoditas / Lintasan</label>
-            <select 
-              className="input-field cursor-pointer w-full"
-              value={commodity}
-              onChange={(e) => setCommodity(e.target.value)}
-            >
-              {PRESET_COMMODITIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="text-xs text-[var(--color-text-muted)] mb-1.5 block">Horizon Prediksi (Bulan ke Depan)</label>
-            <div className="flex gap-4 items-center">
-              <input 
-                type="range" 
-                min="3" 
-                max="24" 
-                className="flex-1 accent-[var(--color-primary)]"
-                value={months} 
-                onChange={(e) => setMonths(parseInt(e.target.value))} 
-              />
-              <span className="font-semibold text-sm w-12">{months} Bln</span>
-            </div>
-          </div>
-          <div>
-            <button className="btn-primary w-full" onClick={handleSubmit} disabled={loading}>
-              {loading ? "Menganalisis..." : "📈 Prediksi Demand"}
-            </button>
-          </div>
-        </div>
-      </div>
+    <div className="animate-fade-in-up flex flex-col gap-8">
+      <section className="flex flex-col gap-2">
+        <h1 className="text-[28px] sm:text-[40px] leading-normal text-[var(--color-primary)] tracking-[2px]">
+          Hasil Demand Forecasting
+        </h1>
+      </section>
 
-      {/* ===================== BAWAH: DASHBOARD HASIL ===================== */}
-      <div className="flex flex-col gap-6">
-          {loading && <LoadingSpinner text="AI sedang menganalisis tren historis & forecasting..." />}
+      <section className="forecast-metric-grid">
+        <article className="forecast-metric-card">
+          <span>Total Estimasi Volume</span>
+          <strong>{formatNumber(metrics.totalVolume)} <small>ton</small></strong>
+        </article>
+        <article className="forecast-metric-card">
+          <span>Bulan Pencapaian Tertinggi</span>
+          <strong>
+            {metrics.peakMonth} <small>({formatNumber(metrics.peakVolume, 1)} ton)</small>
+          </strong>
+        </article>
+      </section>
 
-          {!result && !loading && (
-            <div className="glass-card p-6 flex flex-col items-center justify-center h-full min-h-[400px] text-gray-500 text-sm text-center">
-              <div className="text-4xl mb-4 opacity-50">📈</div>
-              <p>Belum ada analisis.<br/>Silakan pilih komoditas dan klik Prediksi Demand di sebelah kiri.</p>
-            </div>
-          )}
+      <section className="figma-panel forecast-chart-panel">
+        {loading && <LoadingSpinner text="Menganalisis tren historis dan permintaan..." />}
 
-          {/* Result Section */}
-      {result && (
-        <div className="animate-fade-in-up space-y-6 flex-1">
-          {/* Metric Cards */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="glass-card p-4 flex flex-col justify-center">
-              <h4 className="text-[10px] uppercase tracking-wider text-[var(--color-text-muted)] mb-1">Total Estimasi Volume</h4>
-              <div className="text-2xl font-bold text-white">{totalVolume.toLocaleString('id-ID')} <span className="text-xs text-white/50">Ton</span></div>
-            </div>
-            <div className="glass-card p-4 flex flex-col justify-center border-orange-500/30 bg-orange-500/5">
-              <h4 className="text-[10px] uppercase tracking-wider text-orange-400/70 mb-1">Bulan Puncak (Peak Month)</h4>
-              <div className="text-2xl font-bold text-orange-400">{peakMonth} <span className="text-xs text-orange-400/50">({maxVolume.toLocaleString('id-ID')} Ton)</span></div>
-            </div>
-          </div>
+        {!loading && !result && (
+          <div className="forecast-empty-state">Tidak Ada Data</div>
+        )}
 
-          <div className="glass-card p-5">
-            <div className="flex justify-between items-center mb-4">
-              <div>
-                <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider">
-                  Proyeksi: {result.commodity}
-                </h3>
-                <p className="text-xs text-[var(--color-text-muted)]">Rata-rata: {result.average_volume_tons} Ton/bulan</p>
+        {!loading && result && (
+          <>
+            <div className="forecast-chart-header">
+              <h2>Proyeksi : {result.commodity}</h2>
+              <span>Rata-rata : {formatNumber(result.average_volume_tons)} ton/bln</span>
+            </div>
+
+            <div className="forecast-chart-shell">
+              <div className="forecast-y-axis" aria-hidden="true">
+                {yAxisTicks.map((tick) => (
+                  <span key={tick}>{formatNumber(tick, 0)}</span>
+                ))}
+              </div>
+
+              <div className="forecast-chart" role="img" aria-label={`Grafik proyeksi demand ${result.commodity}`}>
+                <div className="forecast-grid-lines" aria-hidden="true">
+                  {yAxisTicks.map((tick) => (
+                    <span key={tick} />
+                  ))}
+                </div>
+                <div className="forecast-average-line" style={{ bottom: `calc(34px + ${averageLinePosition * 0.88}%)` }}>
+                  <span>Avg {formatNumber(result.average_volume_tons, 0)} ton</span>
+                </div>
+
+                {chartData.map((point) => {
+                  const height = Math.max(8, (point.predicted_volume_tons / chartScaleMax) * 100);
+                  return (
+                    <div className="forecast-bar-group" key={point.month}>
+                      <div className="forecast-bar-track">
+                        <div
+                          className={`forecast-bar ${point.is_spike ? "is-spike" : ""}`}
+                          style={{ height: `${height}%` }}
+                          title={`${point.month}: ${formatNumber(point.predicted_volume_tons)} ton`}
+                        >
+                          <span>{formatNumber(point.predicted_volume_tons, 0)}</span>
+                        </div>
+                      </div>
+                      <span>{point.month}</span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
-            
-            <div className="w-full h-[300px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={result.forecast_data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.1)" />
-                  <XAxis 
-                    dataKey="month" 
-                    tick={{ fontSize: 10, fill: "var(--color-text-muted)" }} 
-                    axisLine={false} 
-                    tickLine={false} 
-                  />
-                  <YAxis 
-                    tick={{ fontSize: 10, fill: "var(--color-text-muted)" }} 
-                    axisLine={false} 
-                    tickLine={false} 
-                  />
-                  <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(255,255,255,0.05)' }} />
-                  <ReferenceLine y={result.average_volume_tons} stroke="var(--color-text-muted)" strokeDasharray="3 3" />
-                  <Bar 
-                    dataKey="predicted_volume_tons" 
-                    radius={[4, 4, 0, 0]}
-                  >
-                    {
-                      result.forecast_data.map((entry, index) => (
-                        <Cell 
-                          key={`cell-${index}`} 
-                          fill={entry.is_spike ? "var(--color-error)" : "var(--color-primary)"} 
-                        />
-                      ))
-                    }
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+          </>
+        )}
+      </section>
 
-          <div className="glass-card p-5">
-            <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider mb-4 flex items-center gap-2">
-              <span>💡</span> AI Strategic Actionable Recommendations
-            </h3>
-            <div className="space-y-3">
-              {result.recommendations.map((rec, idx) => (
-                <div key={idx} className="flex gap-3 items-start p-3.5 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)]">
-                  <span className="text-xl leading-none mt-0.5">
-                    {rec.includes("Waspada") || rec.includes("Prioritaskan") ? "⚠️" : "✅"}
-                  </span>
-                  <p className="text-xs font-medium text-[var(--color-text)] leading-relaxed">
-                    {rec}
-                  </p>
-                </div>
-              ))}
-            </div>
+      <section className="figma-panel forecast-recommendation-panel">
+        <h2>Rekomedasi Strategi Optimal</h2>
+
+        {!result && !loading && <div className="forecast-empty-state compact">Tidak Ada Data</div>}
+
+        {result && (
+          <div className="forecast-recommendation-list">
+            {result.recommendations.map((recommendation, idx) => (
+              <article key={`${recommendation}-${idx}`} className="forecast-recommendation-item">
+                <span>{idx + 1}</span>
+                <p>{recommendation}</p>
+              </article>
+            ))}
           </div>
+        )}
+      </section>
+
+      <section className="figma-panel grid min-h-[111px] grid-cols-1 items-center gap-4 px-6 py-6 sm:grid-cols-[minmax(260px,1fr)_minmax(320px,560px)] sm:px-[48px]">
+        <h2 className="text-[20px] sm:text-[24px] tracking-[1.2px]">Skenario Simulasi</h2>
+        <select
+          className="input-field select-field h-[60px] text-center text-[16px] sm:text-[20px]"
+          onChange={(event) => applyScenario(event.target.value)}
+          defaultValue=""
+        >
+          <option value="" disabled>
+            Pilih Skenario Simulasi
+          </option>
+          {SIMULATION_SCENARIOS.map((scenario, idx) => (
+            <option key={scenario.name} value={idx}>
+              {scenario.name}
+            </option>
+          ))}
+        </select>
+      </section>
+
+      <section className="figma-panel min-h-[237px] p-6 sm:p-8">
+        <h2 className="mb-6 text-center text-[20px] sm:text-[24px] tracking-[1.2px]">Kolom Input Data</h2>
+
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[280px_1fr]">
+          <label className="forecast-input-block">
+            <span>Prediksi Bulan ke-Depan</span>
+            <input
+              className="input-field coordinate-field h-[60px] text-center text-[16px] sm:text-[20px]"
+              type="number"
+              min="3"
+              max="24"
+              value={months}
+              onChange={(event) => {
+                setMonths(event.target.value);
+                setResult(null);
+              }}
+            />
+          </label>
+
+          <label className="forecast-input-block">
+            <span>Komoditas / Lintasan</span>
+            <select
+              className="input-field select-field h-[60px] text-[15px] sm:text-[18px]"
+              value={commodityPreset}
+              onChange={(event) => applyCommodityPreset(event.target.value)}
+            >
+              {PRESET_COMMODITIES.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-      )}
-      </div>
+
+        <label className="forecast-input-block mt-5">
+          <span>Nama Forecast</span>
+          <input
+            className="input-field text-field h-[60px] text-[15px] sm:text-[18px]"
+            value={commodity}
+            onChange={(event) => {
+              setCommodity(event.target.value);
+              setResult(null);
+            }}
+            placeholder="Contoh: Kopi Liwa"
+          />
+        </label>
+      </section>
+
+      <button className="btn-primary h-[65px] w-full rounded-[10px] text-[20px] sm:text-[24px]" onClick={handleSubmit} disabled={loading}>
+        {loading ? "Membuat Data..." : "Membuat Data"}
+      </button>
     </div>
   );
 }

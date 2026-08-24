@@ -1,7 +1,7 @@
 "use client";
 
 interface MetricCardProps {
-  icon: string;
+  icon?: string;
   label: string;
   value: string | number;
   unit?: string;
@@ -9,17 +9,17 @@ interface MetricCardProps {
 
 export default function MetricCard({ icon, label, value, unit }: MetricCardProps) {
   return (
-    <div className="glass-card p-5 flex flex-col gap-2 animate-fade-in-up">
-      <div className="flex items-center gap-2">
-        <span className="text-lg">{icon}</span>
-        <span className="text-xs font-medium text-[var(--color-text-muted)] uppercase tracking-wider">
+    <div className="h-[111px] rounded-[10px] border-2 border-[var(--color-primary)] bg-[var(--color-bg)] p-4 animate-fade-in-up flex flex-col justify-center gap-2">
+      <div className="flex items-center justify-center gap-2 text-center">
+        {icon && <span className="text-lg">{icon}</span>}
+        <span className="text-[10px] sm:text-xs font-medium text-[var(--color-text-muted)] uppercase">
           {label}
         </span>
       </div>
-      <div className="flex items-baseline gap-1">
-        <span className="text-2xl font-bold text-[var(--color-text)]">{value}</span>
+      <div className="flex items-baseline justify-center gap-1 text-center">
+        <span className="text-lg sm:text-2xl text-[var(--color-primary)]">{value}</span>
         {unit && (
-          <span className="text-sm text-[var(--color-text-secondary)]">{unit}</span>
+          <span className="text-xs sm:text-sm text-[var(--color-text-secondary)]">{unit}</span>
         )}
       </div>
     </div>

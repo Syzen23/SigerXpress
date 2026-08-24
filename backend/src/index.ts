@@ -21,7 +21,19 @@ import { errorHandler } from "./middleware/errorHandler";
 // Configuration
 // ---------------------------------------------------------------------------
 const PORT = parseInt(process.env.PORT || "5000", 10);
-const CORS_ORIGIN = process.env.CORS_ORIGIN || "http://localhost:3000";
+const CORS_ORIGINS = (process.env.CORS_ORIGIN || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+const ALLOWED_ORIGINS = new Set([
+  ...CORS_ORIGINS,
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  "http://localhost:3001",
+  "http://127.0.0.1:3001",
+  "http://frontend:3000",
+]);
 
 // ---------------------------------------------------------------------------
 // Express App
@@ -31,11 +43,14 @@ const app = express();
 // --- Middleware ---
 app.use(
   cors({
-    origin: [
-      CORS_ORIGIN,
-      "http://localhost:3000",
-      "http://frontend:3000",
-    ],
+    origin(origin, callback) {
+      if (!origin || ALLOWED_ORIGINS.has(origin)) {
+        callback(null, true);
+        return;
+      }
+
+      callback(new Error(`CORS blocked origin: ${origin}`));
+    },
     credentials: true,
   })
 );
@@ -60,7 +75,7 @@ app.listen(PORT, () => {
   console.log(
     `[MARTA Backend] AI-Service URL: ${process.env.AI_SERVICE_URL || "http://localhost:8000"}`
   );
-  console.log(`[MARTA Backend] CORS origin: ${CORS_ORIGIN}`);
+  console.log(`[MARTA Backend] CORS origins: ${Array.from(ALLOWED_ORIGINS).join(", ")}`);
 });
 
 export default app;

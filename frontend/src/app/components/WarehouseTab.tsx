@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import LoadingSpinner from "./LoadingSpinner";
 
-const API_BASE = "http://localhost:5000/api/v1";
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:5000/api/v1";
 
 interface CargoItem {
   name: string;
@@ -27,79 +27,130 @@ interface WarehouseResult {
   rack_grid: { id: string; zone: string }[][];
 }
 
+type WarehouseView = "visual" | "detail";
+
 const EMPTY_ITEM = (): CargoItem => ({ name: "", qty: "", size: "small", weight_kg: "" });
 
 const SIMULATION_SCENARIOS = [
   {
-    name: "Skenario 1: Kargo Ringan (Kapasitas Sisa Banyak)",
+    name: "Kargo Ringan",
     dims: { length_m: "10", width_m: "10", height_m: "2" },
-    items: [
-      { name: "Karton Elektronik", qty: "100", size: "small", weight_kg: "5" }
-    ]
+    items: [{ name: "Karton Elektronik", qty: "100", size: "small", weight_kg: "5" }],
   },
   {
-    name: "Skenario 2: Gudang Penuh (Kargo Ringan)",
+    name: "Gudang Penuh",
     dims: { length_m: "10", width_m: "10", height_m: "2" },
-    items: [
-      { name: "Dokumen Kurir", qty: "1272", size: "small", weight_kg: "2" }
-    ]
+    items: [{ name: "Dokumen Kurir", qty: "1272", size: "small", weight_kg: "2" }],
   },
   {
-    name: "Skenario 3: Kargo Ringan & Sedang",
+    name: "Kargo Ringan & Sedang",
     dims: { length_m: "10", width_m: "10", height_m: "2" },
     items: [
       { name: "Karton Elektronik", qty: "500", size: "small", weight_kg: "5" },
-      { name: "Sparepart Motor", qty: "150", size: "medium", weight_kg: "25" }
-    ]
+      { name: "Sparepart Motor", qty: "150", size: "medium", weight_kg: "25" },
+    ],
   },
   {
-    name: "Skenario 4: Kargo Ringan, Sedang & Berat",
+    name: "Kargo Campuran",
     dims: { length_m: "10", width_m: "10", height_m: "2" },
     items: [
       { name: "Karton Elektronik", qty: "300", size: "small", weight_kg: "10" },
       { name: "Sparepart Motor", qty: "100", size: "medium", weight_kg: "30" },
-      { name: "Pallet Semen", qty: "30", size: "large", weight_kg: "60" }
-    ]
-  }
+      { name: "Pallet Semen", qty: "30", size: "large", weight_kg: "60" },
+    ],
+  },
 ];
 
-const ZONE_COLORS: Record<string, string> = {
-  "Heavy Load": "bg-red-500/10 text-red-400 border-red-500/20",
-  "Medium Load": "bg-amber-500/10 text-amber-400 border-amber-500/20",
-  "Light Load": "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+const FALLBACK_GRID = Array.from({ length: 30 }, (_, idx) => {
+  const zone = idx < 3 ? "fast_dispatch" : idx === 3 ? "heavy_zone" : idx < 4 ? "standard" : "empty";
+  return { id: `Rak ${idx + 1}`, zone };
+});
+
+const zoneLabels: Record<string, string> = {
+  empty: "Empty",
+  heavy_zone: "Heavy Load",
+  standard: "Normal",
+  fast_dispatch: "Fast Dispatch",
+  "Heavy Load": "Heavy Load",
+  "Medium Load": "Normal",
+  "Light Load": "Fast Dispatch",
 };
 
-const ZONE_LABELS: Record<string, string> = {
-  "Heavy Load": "BEBAN BERAT (BAWAH)",
-  "Medium Load": "BEBAN SEDANG (TENGAH)",
-  "Light Load": "CEPAT KELUAR (DEPAN)",
+const zoneClass = (zone: string) => {
+  if (zone === "heavy_zone" || zone === "Heavy Load") return "warehouse-rack-heavy";
+  if (zone === "standard" || zone === "Medium Load") return "warehouse-rack-normal";
+  if (zone === "fast_dispatch" || zone === "Light Load") return "warehouse-rack-fast";
+  return "warehouse-rack-empty";
 };
 
 export default function WarehouseTab({ onError }: { onError: (msg: string) => void }) {
   const [dims, setDims] = useState({ length_m: "10", width_m: "10", height_m: "2" });
   const [items, setItems] = useState<CargoItem[]>([
-    { name: "Karton Elektronik", qty: "100", size: "small", weight_kg: "5" }
+    { name: "Karton Elektronik", qty: "100", size: "small", weight_kg: "5" },
   ]);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<WarehouseResult | null>(null);
-  const [activeTab, setActiveTab] = useState<"grid" | "table">("grid");
+  const [activeView, setActiveView] = useState<WarehouseView>("visual");
+  const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-  const ROWS_PER_PAGE = 10;
+
+  const rowsPerPage = 5;
+
+  const rackAllocationsByRack = useMemo(() => {
+    const map: Record<string, RackAllocation[]> = {};
+    result?.rack_allocation.forEach((allocation) => {
+      if (!map[allocation.assigned_rack]) map[allocation.assigned_rack] = [];
+      map[allocation.assigned_rack].push(allocation);
+    });
+    return map;
+  }, [result]);
+
+  const rackCells = result?.rack_grid?.flat() || FALLBACK_GRID;
+  const remainingCapacity = result?.remaining_capacity_pct ?? 7.81;
+  const progressWidth = Math.max(7.81, Math.min(100, result?.space_utilization_pct ?? 7.81));
+
+  const filteredAllocations = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    const rows = result?.rack_allocation || [
+      { item: "Karton Elektronik", qty: 24, assigned_rack: "Rak 1A (b.a)", zone: "Light Load" },
+    ];
+
+    if (!term) return rows;
+    return rows.filter((row) =>
+      [row.item, row.assigned_rack, row.zone, String(row.qty)]
+        .some((value) => value.toLowerCase().includes(term))
+    );
+  }, [result, searchTerm]);
+
+  const paginatedAllocations = filteredAllocations.slice(
+    (currentPage - 1) * rowsPerPage,
+    currentPage * rowsPerPage
+  );
 
   const addItem = () => setItems([...items, EMPTY_ITEM()]);
-  const removeItem = (idx: number) => setItems(items.filter((_, i) => i !== idx));
+
+  const removeItem = (idx: number) => {
+    setResult(null);
+    setItems(items.filter((_, i) => i !== idx));
+  };
+
   const updateItem = (idx: number, field: keyof CargoItem, value: string) => {
+    setResult(null);
     const updated = [...items];
     updated[idx] = { ...updated[idx], [field]: value };
     setItems(updated);
   };
 
   const handleSubmit = async () => {
-    if (items.length < 1) { onError("Minimal 1 item kargo diperlukan."); return; }
+    if (items.length < 1) {
+      onError("Minimal 1 item kargo diperlukan.");
+      return;
+    }
 
     setLoading(true);
     setResult(null);
     setCurrentPage(1);
+
     try {
       const res = await fetch(`${API_BASE}/warehouse/optimize`, {
         method: "POST",
@@ -125,6 +176,7 @@ export default function WarehouseTab({ onError }: { onError: (msg: string) => vo
       }
 
       setResult(await res.json());
+      setActiveView("visual");
     } catch (err: any) {
       onError(err.message || "Gagal menghubungi server.");
     } finally {
@@ -132,293 +184,198 @@ export default function WarehouseTab({ onError }: { onError: (msg: string) => vo
     }
   };
 
- let gridTooltips: Record<string, string> = {};
-  if (result && result.rack_grid) {
-    const racksMap: Record<string, { zone: string; items: RackAllocation[] }> = {};
-    result.rack_allocation.forEach(alloc => {
-      if (!racksMap[alloc.assigned_rack]) {
-        // Find highest priority zone if mixed (Heavy > Medium > Light)
-        racksMap[alloc.assigned_rack] = { zone: alloc.zone, items: [] };
-      }
-      // If a heavier item enters the same rack, upgrade its zone visually
-      if (alloc.zone === "Heavy Load") racksMap[alloc.assigned_rack].zone = "Heavy Load";
-      else if (alloc.zone === "Medium Load" && racksMap[alloc.assigned_rack].zone !== "Heavy Load") racksMap[alloc.assigned_rack].zone = "Medium Load";
-      
-      racksMap[alloc.assigned_rack].items.push(alloc);
-    });
-
-
-    result.rack_grid.forEach(row => {
-      row.forEach(cell => {
-        if (cell.zone !== "empty") {
-          const rId = cell.id;
-          const data = racksMap[rId];
-          if (data) {
-            const itemsList = data.items.map(i => `• ${i.qty}x ${i.item}`).join("\n");
-            gridTooltips[rId] = `${rId}\n${itemsList}`;
-          } else {
-            gridTooltips[rId] = rId;
-          }
-        }
-      });
-    });
-  }
-
-  if (loading) {
-    return <LoadingSpinner text="Menganalisis Spasial Gudang..." />;
-  }
-
-  const usedRacks = result?.total_racks_used || 0;
-  const remCapPct = result?.remaining_capacity_pct || 0;
-
   return (
-    <div className="animate-fade-in-up">
-      <div className="grid grid-cols-1 lg:grid-cols-[40%_1fr] gap-6 mb-6">
-        <div className="glass-card p-6 flex flex-col h-full">
-          <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider mb-5">
-            Input Data Gudang
-          </h3>
+    <div className="animate-fade-in-up flex flex-col gap-8">
+      <section className="flex flex-col gap-2">
+        <h1 className="text-[28px] sm:text-[40px] leading-normal text-[var(--color-primary)] tracking-[2px]">
+          Penyimpanan
+        </h1>
+        <div className="warehouse-progress">
+          <div className="warehouse-progress-track">
+            <div className="warehouse-progress-fill" style={{ width: `${progressWidth}%` }} />
+          </div>
+          <span>{remainingCapacity.toFixed(2)}% free</span>
+        </div>
+      </section>
 
-          <div className="mb-6 p-4 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)]">
-            <label className="text-xs font-bold text-[var(--color-primary-light)] uppercase tracking-wider block mb-2">
-              🧪 Simulasi Skenario Demo
-            </label>
-            <select
-              className="text-xs bg-gray-900 border border-gray-700 text-white rounded p-2 outline-none w-full cursor-pointer font-semibold"
-              onChange={(e) => {
-                if (!e.target.value) return;
-                setResult(null);
-                const scenario = SIMULATION_SCENARIOS[parseInt(e.target.value)];
-                setDims(scenario.dims);
-                setItems(scenario.items);
+      {activeView === "visual" && (
+        <section className="figma-panel warehouse-visual-panel">
+          <h2 className="warehouse-section-title">Visualisasi Peta Penyimpanan</h2>
+          <div className="warehouse-rack-grid">
+            {rackCells.map((cell, idx) => {
+              const allocations = rackAllocationsByRack[cell.id] || [];
+              const title = allocations.length
+                ? `${cell.id}: ${allocations.map((allocation) => `${allocation.qty}x ${allocation.item}`).join(", ")}`
+                : cell.id;
+
+              return (
+                <div
+                  key={`${cell.id}-${idx}`}
+                  className={`warehouse-rack ${zoneClass(cell.zone)}`}
+                  title={title}
+                />
+              );
+            })}
+          </div>
+
+          <div className="warehouse-legend">
+            <span><i className="warehouse-rack-empty" /> Empty</span>
+            <span><i className="warehouse-rack-heavy" /> Heavy Load</span>
+            <span><i className="warehouse-rack-normal" /> Normal</span>
+            <span><i className="warehouse-rack-fast" /> Fast Dispatch</span>
+          </div>
+        </section>
+      )}
+
+      {activeView === "detail" && (
+        <section className="figma-panel warehouse-detail-panel">
+          <h2 className="warehouse-section-title">Tabel Detail Alokasi Rak Penyimpanan</h2>
+
+          <label className="warehouse-search">
+            <input
+              value={searchTerm}
+              onChange={(event) => {
+                setSearchTerm(event.target.value);
+                setCurrentPage(1);
               }}
-              defaultValue=""
-            >
-              <option value="" disabled className="bg-gray-900 text-gray-400">-- Pilih Skenario Simulasi Gudang --</option>
-              {SIMULATION_SCENARIOS.map((sc, i) => (
-                <option key={i} value={i} className="bg-gray-900 text-white">{sc.name}</option>
-              ))}
-            </select>
+              placeholder="Mencari"
+            />
+            <span aria-hidden="true">⌕</span>
+          </label>
+
+          <div className="warehouse-table-wrap">
+            <table className="warehouse-table">
+              <thead>
+                <tr>
+                  <th>Item Kargo</th>
+                  <th>QTY</th>
+                  <th>Nomor Rak</th>
+                  <th>Zona</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Array.from({ length: rowsPerPage }).map((_, idx) => {
+                  const row = paginatedAllocations[idx];
+                  return (
+                    <tr key={idx}>
+                      <td>{row?.item || ""}</td>
+                      <td>{row?.qty || ""}</td>
+                      <td>{row?.assigned_rack || ""}</td>
+                      <td className={row ? zoneClass(row.zone).replace("warehouse-rack", "warehouse-zone") : ""}>
+                        {row ? zoneLabels[row.zone] || row.zone : ""}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
 
-          <div className="mb-5">
-            <label className="text-xs text-[var(--color-text-muted)] block mb-2">Dimensi Gudang (meter)</label>
-            <div className="grid grid-cols-3 gap-3">
-              <div>
-                <label className="text-[10px] text-gray-500 block mb-1">Panjang</label>
-                <input className="input-field" placeholder="P" value={dims.length_m} onChange={(e) => setDims({ ...dims, length_m: e.target.value })} />
-              </div>
-              <div>
-                <label className="text-[10px] text-gray-500 block mb-1">Lebar</label>
-                <input className="input-field" placeholder="L" value={dims.width_m} onChange={(e) => setDims({ ...dims, width_m: e.target.value })} />
-              </div>
-              <div>
-                <label className="text-[10px] text-gray-500 block mb-1">Tinggi</label>
-                <input className="input-field" placeholder="T" value={dims.height_m} onChange={(e) => setDims({ ...dims, height_m: e.target.value })} />
-              </div>
+          <div className="warehouse-pagination">
+            <span>
+              Menampilkan {filteredAllocations.length === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1} - {Math.min(currentPage * rowsPerPage, filteredAllocations.length)} dari {filteredAllocations.length} Data
+            </span>
+            <div>
+              <button
+                onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                disabled={currentPage === 1}
+              >
+                &larr; Prev
+              </button>
+              <button
+                onClick={() => setCurrentPage((page) => page + 1)}
+                disabled={currentPage * rowsPerPage >= filteredAllocations.length}
+              >
+                Next &rarr;
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <button
+        type="button"
+        className="warehouse-view-toggle"
+        onClick={() => setActiveView(activeView === "visual" ? "detail" : "visual")}
+      >
+        {activeView === "visual" ? "Lihat Detail Alokasi Rak ->" : "<- Lihat Visual Peta Penyimpanan"}
+      </button>
+
+      <section className="figma-panel grid min-h-[111px] grid-cols-1 items-center gap-4 px-6 py-6 sm:grid-cols-[minmax(260px,1fr)_minmax(320px,560px)] sm:px-[48px]">
+        <h2 className="text-[20px] sm:text-[24px] tracking-[1.2px]">Skenario Simulasi</h2>
+        <select
+          className="input-field select-field h-[60px] text-center text-[16px] sm:text-[20px]"
+          onChange={(event) => {
+            if (!event.target.value) return;
+            setResult(null);
+            setActiveView("visual");
+            const scenario = SIMULATION_SCENARIOS[parseInt(event.target.value)];
+            setDims(scenario.dims);
+            setItems(scenario.items);
+          }}
+          defaultValue=""
+        >
+          <option value="" disabled>
+            Pilih Skenario Simulasi
+          </option>
+          {SIMULATION_SCENARIOS.map((scenario, idx) => (
+            <option key={scenario.name} value={idx}>
+              {scenario.name}
+            </option>
+          ))}
+        </select>
+      </section>
+
+      <section className="figma-panel min-h-[349px] p-6 sm:p-8">
+        <h2 className="mb-6 text-center text-[20px] sm:text-[24px] tracking-[1.2px]">Kolom Input Data</h2>
+
+        <div className="space-y-5">
+          <div>
+            <label className="mb-2 block text-xs text-[var(--color-text-muted)]">Dimensi Gudang (meter)</label>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <input className="input-field coordinate-field" placeholder="Panjang" value={dims.length_m} onChange={(event) => setDims({ ...dims, length_m: event.target.value })} />
+              <input className="input-field coordinate-field" placeholder="Lebar" value={dims.width_m} onChange={(event) => setDims({ ...dims, width_m: event.target.value })} />
+              <input className="input-field coordinate-field" placeholder="Tinggi" value={dims.height_m} onChange={(event) => setDims({ ...dims, height_m: event.target.value })} />
             </div>
           </div>
 
-          <div className="mb-5 flex-1">
-            <div className="flex items-center justify-between mb-2">
+          <div>
+            <div className="mb-2 flex items-center justify-between">
               <label className="text-xs text-[var(--color-text-muted)]">Daftar Kargo ({items.length})</label>
-              <button className="btn-secondary" onClick={addItem}>+ Tambah Barang</button>
+              <button className="btn-secondary" onClick={addItem}>Tambah Barang</button>
             </div>
-            <div className="space-y-3 max-h-[320px] overflow-y-auto pr-1">
+
+            <div className="space-y-3">
               {items.map((item, idx) => (
-                <div key={idx} className="flex flex-col gap-2 p-3 bg-[var(--color-surface)] rounded-xl border border-[var(--color-border)]">
-                  <div className="flex justify-between items-center mb-1">
-                    <span className="text-xs font-medium text-[var(--color-text-secondary)]">Kargo {idx + 1}</span>
-                    <button className="text-red-500 hover:text-red-400 text-lg leading-none" onClick={() => removeItem(idx)} title="Hapus">&times;</button>
+                <div key={idx} className="destination-card rounded-[10px] border-2 border-[var(--color-primary)] p-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs text-[var(--color-primary)]">Kargo {idx + 1}</span>
+                    <button className="btn-danger" onClick={() => removeItem(idx)} title="Hapus kargo">
+                      Hapus
+                    </button>
                   </div>
-                  <input className="input-field !py-1.5" placeholder="Nama Kargo" value={item.name} onChange={(e) => updateItem(idx, "name", e.target.value)} />
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <div className="flex flex-col gap-1">
-                      <label className="text-[10px] text-[var(--color-text-muted)]">Jumlah (Qty)</label>
-                      <input className="input-field !py-1.5" placeholder="Qty" value={item.qty} onChange={(e) => updateItem(idx, "qty", e.target.value)} />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <label className="text-[10px] text-[var(--color-text-muted)]">Ukuran</label>
-                      <select 
-                        className="input-field !py-1.5 text-xs" 
-                        value={item.size} 
-                        onChange={(e) => updateItem(idx, "size", e.target.value)}
-                      >
-                        <option value="small">Small</option>
-                        <option value="medium">Medium</option>
-                        <option value="large">Large</option>
-                      </select>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <label className="text-[10px] text-[var(--color-text-muted)]">Berat (Kg)</label>
-                      <input className="input-field !py-1.5" placeholder="Kg" value={item.weight_kg} onChange={(e) => updateItem(idx, "weight_kg", e.target.value)} />
-                    </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(180px,1fr)_100px_150px_120px]">
+                    <input className="input-field text-field !py-1.5" placeholder="Nama Kargo" value={item.name} onChange={(event) => updateItem(idx, "name", event.target.value)} />
+                    <input className="input-field coordinate-field !py-1.5" placeholder="Qty" value={item.qty} onChange={(event) => updateItem(idx, "qty", event.target.value)} />
+                    <select className="input-field select-field !py-1.5 text-xs" value={item.size} onChange={(event) => updateItem(idx, "size", event.target.value)}>
+                      <option value="small">Small</option>
+                      <option value="medium">Medium</option>
+                      <option value="large">Large</option>
+                    </select>
+                    <input className="input-field coordinate-field !py-1.5" placeholder="Kg" value={item.weight_kg} onChange={(event) => updateItem(idx, "weight_kg", event.target.value)} />
                   </div>
                 </div>
               ))}
             </div>
           </div>
-
-          <button onClick={handleSubmit} disabled={loading} className="btn-primary w-full sm:w-auto mt-auto flex items-center justify-center gap-2">
-            {loading ? "Menganalisis..." : "\u{1F4E6} Analisis Ruang Gudang"}
-          </button>
         </div>
+      </section>
 
-        {/* --- HASIL --- */}
-        <div className="flex flex-col gap-6 h-full">
-          {!result && !loading && (
-            <div className="glass-card p-6 flex flex-col items-center justify-center h-full min-h-[500px] text-gray-500 text-sm text-center">
-              <div className="text-4xl mb-4 opacity-50">🏢</div>
-              <p>Belum ada analisis.<br/>Silakan pilih skenario dan klik Analisis Ruang Gudang di sebelah kiri.</p>
-            </div>
-          )}
+      {loading && <LoadingSpinner text="Menganalisis spasial gudang..." />}
 
-          {result && (
-            <>
-              {/* TOP ROW: UTILISASI RUANG */}
-              <div className="glass-card p-6">
-                <div className="flex justify-between items-end mb-4">
-                  <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider">
-                    Utilisasi Ruang
-                  </h3>
-                  <div className="text-3xl font-bold text-[var(--color-primary-light)]">{result.space_utilization_pct}%</div>
-                </div>
-                <div className="w-full bg-black/40 rounded-full h-3 mb-2 border border-white/10 overflow-hidden shadow-inner">
-                  <div className="bg-[var(--color-primary-light)] h-3 rounded-full transition-all duration-1000 shadow-[0_0_10px_var(--color-primary-light)]" style={{ width: `${Math.min(result.space_utilization_pct, 100)}%` }}></div>
-                </div>
-                <div className="flex justify-between text-xs text-white/40">
-                  <span>{usedRacks} rak digunakan</span>
-                  <span>{remCapPct}% sisa kapasitas</span>
-                </div>
-              </div>
-
-              {/* TABS */}
-              <div className="flex bg-black/40 rounded-lg p-1.5 border border-white/5 shadow-inner">
-                <button 
-                  onClick={() => setActiveTab('grid')}
-                  className={`flex-1 py-2 text-xs font-semibold rounded transition-all ${activeTab === 'grid' ? 'bg-[var(--color-primary-light)] text-black shadow-md' : 'text-white/50 hover:text-white hover:bg-white/5'}`}
-                >
-                  🧩 Peta Grid Spasial
-                </button>
-                <button 
-                  onClick={() => setActiveTab('table')}
-                  className={`flex-1 py-2 text-xs font-semibold rounded transition-all ${activeTab === 'table' ? 'bg-white/10 text-white shadow-md' : 'text-white/50 hover:text-white hover:bg-white/5'}`}
-                >
-                  📋 Detail Alokasi Rak
-                </button>
-              </div>
-
-              {/* CONTENT AREA */}
-              <div className="glass-card p-6 flex-1 flex flex-col min-h-[400px]">
-                {activeTab === 'grid' && (
-                  <div className="animate-fade-in-up flex flex-col h-full">
-                    <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider text-center mb-6">
-                      Visualisasi Tata Letak Rak
-                    </h3>
-                    
-                    <div className="relative border-2 border-dashed border-white/10 p-6 sm:p-8 rounded-xl bg-black/30 flex-1 flex flex-col">
-                      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-6 border-b-2 border-[var(--color-primary-light)]/40 flex items-end justify-center pb-1 bg-black/50 rounded-b-lg shadow-lg">
-                        <span className="text-[10px] text-[var(--color-primary-light)] uppercase tracking-widest font-bold">Pintu Keluar / Masuk Utama</span>
-                      </div>
-                      
-                      <div className="mt-8 overflow-y-auto custom-scrollbar flex-1 w-full">
-                        <div className="flex flex-wrap justify-center gap-2 lg:gap-3 p-2">
-                          {result.rack_grid.flat().map((cell, idx) => {
-                            let bgClass = "bg-gray-800 border-gray-700 text-gray-600";
-                            if (cell.zone === "empty") bgClass = "bg-transparent border-dashed border-white/10 text-white/10 pointer-events-none";
-                            else if (cell.zone === "fast_dispatch") bgClass = "bg-cyan-500/20 border-cyan-500/50 text-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.3)]";
-                            else if (cell.zone === "heavy_zone") bgClass = "bg-red-500/20 border-red-500/50 text-red-400";
-                            else if (cell.zone === "standard") bgClass = "bg-amber-500/20 border-amber-500/50 text-amber-400";
-                            
-                            const tooltipText = gridTooltips[cell.id] || "";
-
-                            return (
-                              <div 
-                                key={idx} 
-                                className={`w-[32px] h-[32px] sm:w-[36px] sm:h-[36px] rounded-md border flex items-center justify-center text-[10px] sm:text-xs font-bold transition-all ${cell.zone !== 'empty' ? 'hover:scale-110 hover:-translate-y-1 hover:z-10 cursor-help hover:shadow-lg' : ''} ${bgClass}`}
-                                title={cell.zone !== 'empty' ? tooltipText : ''}
-                              >
-                                {cell.zone === "empty" ? "" : (idx + 1)}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                    
-                    <div className="mt-6 flex flex-wrap gap-4 sm:gap-6 justify-center text-[11px] font-medium text-white/50 bg-black/40 px-6 py-3 rounded-full border border-white/5 shadow-inner">
-                      <div className="flex items-center gap-2"><div className="w-3.5 h-3.5 rounded bg-cyan-500/30 border border-cyan-500/50 shadow-[0_0_5px_rgba(6,182,212,0.3)]"></div> Fast Dispatch (Depan)</div>
-                      <div className="flex items-center gap-2"><div className="w-3.5 h-3.5 rounded bg-amber-500/30 border border-amber-500/50"></div> Standar (Tengah)</div>
-                      <div className="flex items-center gap-2"><div className="w-3.5 h-3.5 rounded bg-red-500/30 border border-red-500/50"></div> Heavy Load (Bawah)</div>
-                      <div className="flex items-center gap-2"><div className="w-3.5 h-3.5 rounded bg-transparent border border-dashed border-white/20"></div> Kosong</div>
-                    </div>
-                  </div>
-                )}
-
-                {activeTab === 'table' && (
-                  <div className="animate-fade-in-up flex flex-col h-full">
-                    <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider mb-4 text-center">
-                      Tabel Detail Alokasi Rak
-                    </h3>
-                    <div className="overflow-auto flex-1 custom-scrollbar border border-white/10 rounded-lg bg-black/20">
-                      <table className="w-full text-sm">
-                        <thead className="sticky top-0 bg-gray-900/90 backdrop-blur shadow-sm z-10">
-                          <tr className="border-b border-white/10">
-                            <th className="text-left py-4 px-5 text-xs font-bold text-white/70 uppercase whitespace-nowrap">Item Kargo</th>
-                            <th className="text-left py-4 px-5 text-xs font-bold text-white/70 uppercase">Qty</th>
-                            <th className="text-left py-4 px-5 text-xs font-bold text-white/70 uppercase">No. Rak</th>
-                            <th className="text-left py-4 px-5 text-xs font-bold text-white/70 uppercase">Zona</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(() => {
-                            const startIndex = (currentPage - 1) * ROWS_PER_PAGE;
-                            const paginatedData = result.rack_allocation.slice(startIndex, startIndex + ROWS_PER_PAGE);
-                            return paginatedData.map((alloc, idx) => (
-                              <tr key={idx} className="border-b border-white/5 last:border-0 hover:bg-white/5 transition-colors">
-                                <td className="py-3 px-5 font-medium text-white/90 whitespace-nowrap">{alloc.item}</td>
-                                <td className="py-3 px-5 text-white/50">{alloc.qty}</td>
-                                <td className="py-3 px-5 text-[var(--color-primary-light)] font-mono text-xs whitespace-nowrap">{alloc.assigned_rack}</td>
-                                <td className="py-3 px-5 whitespace-nowrap">
-                                  <span className={`inline-flex items-center px-3 py-1 rounded-full text-[10px] uppercase font-bold tracking-wider border ${ZONE_COLORS[alloc.zone] || "bg-gray-500/10 text-gray-400 border-gray-500/20"}`}>
-                                    {ZONE_LABELS[alloc.zone] || alloc.zone}
-                                  </span>
-                                </td>
-                              </tr>
-                            ));
-                          })()}
-                        </tbody>
-                      </table>
-                    </div>
-                    
-                    <div className="flex justify-between items-center mt-4 bg-black/20 p-3 rounded-lg border border-white/5">
-                      <span className="text-xs text-white/50">
-                        Menampilkan {result.rack_allocation.length === 0 ? 0 : (currentPage - 1) * ROWS_PER_PAGE + 1} - {Math.min(currentPage * ROWS_PER_PAGE, result.rack_allocation.length)} dari {result.rack_allocation.length} data
-                      </span>
-                      <div className="flex gap-2">
-                        <button 
-                          className="btn-secondary !py-1 !px-3 !text-xs disabled:opacity-50"
-                          onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                          disabled={currentPage === 1}
-                        >
-                          &larr; Prev
-                        </button>
-                        <button 
-                          className="btn-secondary !py-1 !px-3 !text-xs disabled:opacity-50"
-                          onClick={() => setCurrentPage(p => p + 1)}
-                          disabled={currentPage * ROWS_PER_PAGE >= result.rack_allocation.length}
-                        >
-                          Next &rarr;
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      </div>
+      <button className="btn-primary h-[65px] w-full rounded-[10px] text-[20px] sm:text-[24px]" onClick={handleSubmit} disabled={loading}>
+        {loading ? "Membuat Data..." : "Membuat Data"}
+      </button>
     </div>
   );
 }

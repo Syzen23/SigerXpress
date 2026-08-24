@@ -3,7 +3,7 @@
 import { useState } from "react";
 import LoadingSpinner from "./LoadingSpinner";
 
-const API_BASE = "http://localhost:5000/api/v1";
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:5000/api/v1";
 
 interface VehicleInput {
   name: string;
@@ -40,16 +40,17 @@ const VEHICLE_TYPES = [
 ];
 
 const CARGO_TYPES = [
-  { value: "frozen", label: "Beku (Sensitif Suhu / Pangan)" },
-  { value: "perishable", label: "Mudah Busuk (Sensitif / Pangan)" },
-  { value: "fragile", label: "Rapuh (Non-Pangan)" },
-  { value: "hazardous", label: "Berbahaya/Kimia (Non-Pangan)" },
-  { value: "standard", label: "Standar (Non-Pangan)" },
+  { value: "frozen", label: "Beku / Cold Chain" },
+  { value: "perishable", label: "Mudah Busuk" },
+  { value: "dry_food", label: "Pangan Kering" },
+  { value: "fragile", label: "Rapuh" },
+  { value: "hazardous", label: "Berbahaya / Kimia" },
+  { value: "standard", label: "Standar" },
 ];
 
 const SIMULATION_SCENARIOS = [
   {
-    name: "Skenario 1: Pengiriman Makanan Beku (Cold Chain)",
+    name: "Pengiriman Makanan Beku",
     vehicles: [
       { name: "Truk Pendingin Alpha", type: "refrigerated", max_weight_kg: "5000" },
       { name: "Truk Pendingin Beta", type: "refrigerated", max_weight_kg: "3000" },
@@ -62,7 +63,7 @@ const SIMULATION_SCENARIOS = [
     ],
   },
   {
-    name: "Skenario 2: Distribusi Elektronik & Dokumen",
+    name: "Elektronik & Dokumen",
     vehicles: [
       { name: "Box Truck Delta", type: "box", max_weight_kg: "3000" },
       { name: "Motor Kurir Epsilon", type: "motorcycle", max_weight_kg: "50" },
@@ -76,24 +77,22 @@ const SIMULATION_SCENARIOS = [
     ],
   },
   {
-    name: "Skenario 3: Logistik Campuran (Semua Jenis)",
+    name: "Logistik Campuran",
     vehicles: [
       { name: "Truk Pendingin Eta", type: "refrigerated", max_weight_kg: "5000" },
       { name: "Box Truck Theta", type: "box", max_weight_kg: "3000" },
       { name: "Pickup Iota", type: "pickup", max_weight_kg: "1500" },
       { name: "Motor Kurir Kappa", type: "motorcycle", max_weight_kg: "50" },
-      { name: "Motor Kurir Lambda", type: "motorcycle", max_weight_kg: "30" },
     ],
     cargo: [
       { name: "Udang Beku", type: "frozen", weight_kg: "1800" },
       { name: "Karton Elektronik", type: "fragile", weight_kg: "800" },
       { name: "Cat Industri", type: "hazardous", weight_kg: "600" },
-      { name: "Paket Reguler", type: "standard", weight_kg: "400" },
       { name: "Dokumen Legal", type: "standard", weight_kg: "5" },
     ],
   },
   {
-    name: "Skenario 4: Overload (Kargo Melebihi Armada)",
+    name: "Armada Tidak Cocok",
     vehicles: [
       { name: "Box Truck Mu", type: "box", max_weight_kg: "1000" },
       { name: "Motor Kurir Nu", type: "motorcycle", max_weight_kg: "50" },
@@ -105,7 +104,7 @@ const SIMULATION_SCENARIOS = [
     ],
   },
   {
-    name: "Skenario 5: Bahaya Kontaminasi Silang (Pangan vs Kimia)",
+    name: "Risiko Kontaminasi Silang",
     vehicles: [
       { name: "Box Truck Bersama", type: "box", max_weight_kg: "2000" },
     ],
@@ -117,27 +116,52 @@ const SIMULATION_SCENARIOS = [
   },
 ];
 
-const SCORE_COLOR = (score: number) => {
-  if (score >= 0.9) return "text-emerald-400";
-  if (score >= 0.7) return "text-amber-400";
-  if (score >= 0.4) return "text-orange-400";
-  return "text-red-400";
+const scoreClass = (score: number) => {
+  if (score >= 0.9) return "vehicle-score-good";
+  if (score >= 0.7) return "vehicle-score-warn";
+  return "vehicle-score-bad";
 };
 
-const SCORE_BG = (score: number) => {
-  if (score >= 0.9) return "bg-emerald-500/10 border-emerald-500/20";
-  if (score >= 0.7) return "bg-amber-500/10 border-amber-500/20";
-  if (score >= 0.4) return "bg-orange-500/10 border-orange-500/20";
-  return "bg-red-500/10 border-red-500/20";
+const vehicleIconType = (vehicleName: string) => {
+  const name = vehicleName.toLowerCase();
+  if (name.includes("motor")) return "motorcycle";
+  if (name.includes("pickup")) return "pickup";
+  if (name.includes("trailer")) return "trailer";
+  if (name.includes("pendingin") || name.includes("refrigerated")) return "refrigerated";
+  return "truck";
 };
 
-const VEHICLE_ICON: Record<string, string> = {
-  refrigerated: "🧊",
-  box: "📦",
-  motorcycle: "🏍️",
-  pickup: "🛻",
-  trailer: "🚛",
-};
+function VehicleIcon({ type = "truck" }: { type?: string }) {
+  if (type === "motorcycle") {
+    return (
+      <svg viewBox="0 0 64 40" aria-hidden="true">
+        <path d="M18 28h13l7-12h8" />
+        <path d="M28 16h9l6 12" />
+        <path d="M43 16h7" />
+        <circle cx="16" cy="30" r="6" />
+        <circle cx="48" cy="30" r="6" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 76 44" aria-hidden="true">
+      <path d="M6 12h38v22H6z" />
+      <path d="M44 19h13l10 9v6H44z" />
+      <path d="M52 22h5l5 5H52z" />
+      {type === "refrigerated" && (
+        <>
+          <path d="M17 19v9M13 22l8 5M21 22l-8 5" />
+          <path d="M29 18v10" />
+        </>
+      )}
+      {type === "trailer" && <path d="M6 8h44" />}
+      {type === "pickup" && <path d="M18 12v-4h26v4" />}
+      <circle cx="22" cy="35" r="5" />
+      <circle cx="58" cy="35" r="5" />
+    </svg>
+  );
+}
 
 export default function VehicleTab({ onError }: { onError: (msg: string) => void }) {
   const [vehicles, setVehicles] = useState<VehicleInput[]>([
@@ -153,42 +177,66 @@ export default function VehicleTab({ onError }: { onError: (msg: string) => void
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<MatchResult | null>(null);
 
+  const utilization = result?.fleet_utilization_pct || 0;
+  const emptyPct = Math.max(0, 100 - utilization);
+  const hasMismatch = Boolean(
+    result && (
+      result.unmatched_cargo.length > 0 ||
+      result.matches.some((match) => match.status !== "Matched" || match.match_score < 0.7)
+    )
+  );
+
   const addVehicle = () => setVehicles([...vehicles, { name: "", type: "box", max_weight_kg: "" }]);
-  const removeVehicle = (idx: number) => setVehicles(vehicles.filter((_, i) => i !== idx));
+  const removeVehicle = (idx: number) => {
+    setResult(null);
+    setVehicles(vehicles.filter((_, i) => i !== idx));
+  };
   const updateVehicle = (idx: number, field: keyof VehicleInput, value: string) => {
+    setResult(null);
     const updated = [...vehicles];
     updated[idx] = { ...updated[idx], [field]: value };
     setVehicles(updated);
   };
 
   const addCargo = () => setCargo([...cargo, { name: "", type: "standard", weight_kg: "" }]);
-  const removeCargo = (idx: number) => setCargo(cargo.filter((_, i) => i !== idx));
+  const removeCargo = (idx: number) => {
+    setResult(null);
+    setCargo(cargo.filter((_, i) => i !== idx));
+  };
   const updateCargo = (idx: number, field: keyof CargoInput, value: string) => {
+    setResult(null);
     const updated = [...cargo];
     updated[idx] = { ...updated[idx], [field]: value };
     setCargo(updated);
   };
 
   const handleSubmit = async () => {
-    if (vehicles.length < 1) { onError("Minimal 1 kendaraan diperlukan."); return; }
-    if (cargo.length < 1) { onError("Minimal 1 kargo diperlukan."); return; }
+    if (vehicles.length < 1) {
+      onError("Minimal 1 kendaraan diperlukan.");
+      return;
+    }
+    if (cargo.length < 1) {
+      onError("Minimal 1 kargo diperlukan.");
+      return;
+    }
 
     setLoading(true);
     setResult(null);
+
     try {
       const res = await fetch(`${API_BASE}/vehicle/match`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          vehicles: vehicles.map((v) => ({
-            name: v.name,
-            type: v.type,
-            max_weight_kg: parseFloat(v.max_weight_kg),
+          vehicles: vehicles.map((vehicle) => ({
+            name: vehicle.name,
+            type: vehicle.type,
+            max_weight_kg: parseFloat(vehicle.max_weight_kg),
           })),
-          cargo: cargo.map((c) => ({
-            name: c.name,
-            type: c.type,
-            weight_kg: parseFloat(c.weight_kg),
+          cargo: cargo.map((item) => ({
+            name: item.name,
+            type: item.type,
+            weight_kg: parseFloat(item.weight_kg),
           })),
         }),
       });
@@ -207,63 +255,118 @@ export default function VehicleTab({ onError }: { onError: (msg: string) => void
   };
 
   return (
-    <div className="animate-fade-in-up">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-        {/* ===================== KOLOM KIRI: FORM INPUT ===================== */}
-        <div className="glass-card p-6 flex flex-col h-full">
-          <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider mb-5">
-            Input Armada & Kargo
-          </h3>
-
-          {/* Scenario Selector */}
-          <div className="mb-6 p-4 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)]">
-            <label className="text-xs font-bold text-[var(--color-primary-light)] uppercase tracking-wider block mb-2">
-              🧪 Simulasi Skenario Demo
-            </label>
-            <select
-              className="text-xs bg-gray-900 border border-gray-700 text-white rounded p-2 outline-none w-full cursor-pointer font-semibold"
-              onChange={(e) => {
-                if (!e.target.value) return;
-                setResult(null);
-                const sc = SIMULATION_SCENARIOS[parseInt(e.target.value)];
-                setVehicles(sc.vehicles);
-                setCargo(sc.cargo);
-              }}
-              defaultValue=""
-            >
-              <option value="" disabled className="bg-gray-900 text-gray-400">-- Pilih Skenario Simulasi --</option>
-              {SIMULATION_SCENARIOS.map((sc, i) => (
-                <option key={i} value={i} className="bg-gray-900 text-white">{sc.name}</option>
-              ))}
-            </select>
+    <div className="animate-fade-in-up flex flex-col gap-8">
+      <section className="flex flex-col gap-2">
+        <h1 className="text-[28px] sm:text-[40px] leading-normal text-[var(--color-primary)] tracking-[2px]">
+          Armada
+        </h1>
+        <div className="vehicle-progress">
+          <div className="vehicle-progress-track">
+            <div className="vehicle-progress-fill" style={{ width: `${Math.min(100, utilization)}%` }} />
           </div>
+          <span>{emptyPct.toFixed(0)}% empty</span>
+        </div>
+      </section>
 
-          {/* Vehicles Section */}
-          <div className="mb-5">
-            <div className="flex items-center justify-between mb-2">
+      <section className="figma-panel vehicle-match-panel">
+        <h2 className="vehicle-section-title">Pencocokan Muatan Kendaraan</h2>
+
+        {loading && <LoadingSpinner text="Mencocokkan armada dengan logistik..." />}
+
+        {!result && !loading && (
+          <div className="vehicle-empty-state">Belum Ada Data</div>
+        )}
+
+        {result && !loading && (
+          <div className="vehicle-results">
+            {hasMismatch && (
+              <div className="vehicle-mismatch-note">
+                Note: armada dan logistik tidak cocok untuk sebagian muatan. Periksa kapasitas, jenis kendaraan, atau risiko kontaminasi sebelum pengiriman.
+              </div>
+            )}
+
+            <div className="vehicle-result-grid">
+              {result.matches.map((match, idx) => {
+                const matched = match.status === "Matched" && match.match_score >= 0.7;
+                return (
+                  <article key={`${match.cargo}-${idx}`} className={`vehicle-match-card ${matched ? "is-matched" : "is-unmatched"}`}>
+                    <div>
+                      <span className="vehicle-card-kicker">Logistik</span>
+                      <h3>{match.cargo}</h3>
+                    </div>
+                    <div className="vehicle-card-route">
+                      <span className="vehicle-card-icon">
+                        <VehicleIcon type={vehicleIconType(match.assigned_vehicle)} />
+                      </span>
+                      <strong>{match.assigned_vehicle || "Tidak Ada Armada Cocok"}</strong>
+                    </div>
+                    <div className="vehicle-card-footer">
+                      <span className={scoreClass(match.match_score)}>
+                        {(match.match_score * 100).toFixed(0)}%
+                      </span>
+                      <em>{matched ? "Cocok" : "Tidak Cocok"}</em>
+                    </div>
+                    <p>{match.reason}</p>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="figma-panel grid min-h-[111px] grid-cols-1 items-center gap-4 px-6 py-6 sm:grid-cols-[minmax(260px,1fr)_minmax(320px,560px)] sm:px-[48px]">
+        <h2 className="text-[20px] sm:text-[24px] tracking-[1.2px]">Skenario Simulasi</h2>
+        <select
+          className="input-field select-field h-[60px] text-center text-[16px] sm:text-[20px]"
+          onChange={(event) => {
+            if (!event.target.value) return;
+            setResult(null);
+            const scenario = SIMULATION_SCENARIOS[parseInt(event.target.value)];
+            setVehicles(scenario.vehicles);
+            setCargo(scenario.cargo);
+          }}
+          defaultValue=""
+        >
+          <option value="" disabled>
+            Pilih Skenario Simulasi
+          </option>
+          {SIMULATION_SCENARIOS.map((scenario, idx) => (
+            <option key={scenario.name} value={idx}>
+              {scenario.name}
+            </option>
+          ))}
+        </select>
+      </section>
+
+      <section className="figma-panel min-h-[349px] p-6 sm:p-8">
+        <h2 className="mb-6 text-center text-[20px] sm:text-[24px] tracking-[1.2px]">Kolom Input Data</h2>
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div>
+            <div className="mb-2 flex items-center justify-between">
               <label className="text-xs text-[var(--color-text-muted)]">Armada Kendaraan ({vehicles.length})</label>
-              <button className="btn-secondary" onClick={addVehicle}>+ Tambah Armada</button>
+              <button className="btn-secondary" onClick={addVehicle}>Tambah Armada</button>
             </div>
-            <div className="space-y-3 max-h-[220px] overflow-y-auto pr-1">
-              {vehicles.map((v, idx) => (
-                <div key={idx} className="flex flex-col gap-2 p-3 bg-[var(--color-surface)] rounded-xl border border-[var(--color-border)]">
-                  <div className="flex justify-between items-center mb-1">
-                    <span className="text-xs font-medium text-[var(--color-text-secondary)]">Armada {idx + 1}</span>
-                    <button className="text-red-500 hover:text-red-400 text-lg leading-none" onClick={() => removeVehicle(idx)} title="Hapus">&times;</button>
+            <div className="space-y-3">
+              {vehicles.map((vehicle, idx) => (
+                <div key={idx} className="destination-card rounded-[10px] border-2 border-[var(--color-primary)] p-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="flex items-center gap-2 text-xs text-[var(--color-primary)]">
+                      <span className="vehicle-form-icon"><VehicleIcon type={vehicle.type} /></span>
+                      Armada {idx + 1}
+                    </span>
+                    <button className="btn-danger" onClick={() => removeVehicle(idx)} title="Hapus armada">Hapus</button>
                   </div>
-                  <input className="input-field !py-1.5" placeholder="Nama kendaraan" value={v.name} onChange={(e) => updateVehicle(idx, "name", e.target.value)} />
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div className="flex flex-col gap-1">
-                      <label className="text-[10px] text-[var(--color-text-muted)]">Tipe Kendaraan</label>
-                      <select className="input-field !py-1.5 text-xs" value={v.type} onChange={(e) => updateVehicle(idx, "type", e.target.value)}>
-                        {VEHICLE_TYPES.map((vt) => (
-                          <option key={vt.value} value={vt.value}>{vt.label}</option>
+                  <div className="grid grid-cols-1 gap-2">
+                    <input className="input-field text-field !py-1.5" placeholder="Nama kendaraan" value={vehicle.name} onChange={(event) => updateVehicle(idx, "name", event.target.value)} />
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <select className="input-field select-field !py-1.5 text-xs" value={vehicle.type} onChange={(event) => updateVehicle(idx, "type", event.target.value)}>
+                        {VEHICLE_TYPES.map((type) => (
+                          <option key={type.value} value={type.value}>{type.label}</option>
                         ))}
                       </select>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <label className="text-[10px] text-[var(--color-text-muted)]">Maks Berat (Kg)</label>
-                      <input className="input-field !py-1.5" placeholder="Kg" value={v.max_weight_kg} onChange={(e) => updateVehicle(idx, "max_weight_kg", e.target.value)} />
+                      <input className="input-field coordinate-field !py-1.5" placeholder="Maks berat (Kg)" value={vehicle.max_weight_kg} onChange={(event) => updateVehicle(idx, "max_weight_kg", event.target.value)} />
                     </div>
                   </div>
                 </div>
@@ -271,146 +374,39 @@ export default function VehicleTab({ onError }: { onError: (msg: string) => void
             </div>
           </div>
 
-          {/* Cargo Section */}
-          <div className="mb-5 flex-1">
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-xs text-[var(--color-text-muted)]">Daftar Kargo ({cargo.length})</label>
-              <button className="btn-secondary" onClick={addCargo}>+ Tambah Kargo</button>
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <label className="text-xs text-[var(--color-text-muted)]">Logistik / Kargo ({cargo.length})</label>
+              <button className="btn-secondary" onClick={addCargo}>Tambah Logistik</button>
             </div>
-            <div className="space-y-3 max-h-[220px] overflow-y-auto pr-1">
-              {cargo.map((c, idx) => (
-                <div key={idx} className="flex flex-col gap-2 p-3 bg-[var(--color-surface)] rounded-xl border border-[var(--color-border)]">
-                  <div className="flex justify-between items-center mb-1">
-                    <span className="text-xs font-medium text-[var(--color-text-secondary)]">Kargo {idx + 1}</span>
-                    <button className="text-red-500 hover:text-red-400 text-lg leading-none" onClick={() => removeCargo(idx)} title="Hapus">&times;</button>
+            <div className="space-y-3">
+              {cargo.map((item, idx) => (
+                <div key={idx} className="destination-card rounded-[10px] border-2 border-[var(--color-primary)] p-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs text-[var(--color-primary)]">Logistik {idx + 1}</span>
+                    <button className="btn-danger" onClick={() => removeCargo(idx)} title="Hapus logistik">Hapus</button>
                   </div>
-                  <input className="input-field !py-1.5" placeholder="Nama kargo" value={c.name} onChange={(e) => updateCargo(idx, "name", e.target.value)} />
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div className="flex flex-col gap-1">
-                      <label className="text-[10px] text-[var(--color-text-muted)]">Jenis Kargo</label>
-                      <select className="input-field !py-1.5 text-xs" value={c.type} onChange={(e) => updateCargo(idx, "type", e.target.value)}>
-                        {CARGO_TYPES.map((ct) => (
-                          <option key={ct.value} value={ct.value}>{ct.label}</option>
+                  <div className="grid grid-cols-1 gap-2">
+                    <input className="input-field text-field !py-1.5" placeholder="Nama logistik" value={item.name} onChange={(event) => updateCargo(idx, "name", event.target.value)} />
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <select className="input-field select-field !py-1.5 text-xs" value={item.type} onChange={(event) => updateCargo(idx, "type", event.target.value)}>
+                        {CARGO_TYPES.map((type) => (
+                          <option key={type.value} value={type.value}>{type.label}</option>
                         ))}
                       </select>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <label className="text-[10px] text-[var(--color-text-muted)]">Berat (Kg)</label>
-                      <input className="input-field !py-1.5" placeholder="Kg" value={c.weight_kg} onChange={(e) => updateCargo(idx, "weight_kg", e.target.value)} />
+                      <input className="input-field coordinate-field !py-1.5" placeholder="Berat (Kg)" value={item.weight_kg} onChange={(event) => updateCargo(idx, "weight_kg", event.target.value)} />
                     </div>
                   </div>
                 </div>
               ))}
             </div>
           </div>
-
-          <button className="btn-primary w-full sm:w-auto mt-auto flex items-center justify-center gap-2" onClick={handleSubmit} disabled={loading}>
-            {loading ? "Mencocokkan..." : "\u{1F69B} Jodohkan Armada & Kargo"}
-          </button>
         </div>
+      </section>
 
-        {/* ===================== KOLOM KANAN: DASHBOARD HASIL ===================== */}
-        <div className="flex flex-col gap-6 h-full">
-          {/* Loading */}
-          {loading && <LoadingSpinner text="Mencocokkan armada dengan kargo menggunakan AI..." />}
-
-          {/* Empty State */}
-          {!result && !loading && (
-            <div className="glass-card p-6 flex flex-col items-center justify-center h-full min-h-[500px] text-gray-500 text-sm text-center">
-              <div className="text-4xl mb-4 opacity-50">🚛</div>
-              <p>Belum ada analisis.<br/>Silakan pilih skenario dan klik Jodohkan Armada & Kargo di sebelah kiri.</p>
-            </div>
-          )}
-
-          {result && (
-            <>
-              {/* KPI: Fleet Utilization */}
-              <div className="glass-card p-6">
-                <div className="flex justify-between items-end mb-4">
-                  <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider">
-                    Utilisasi Armada
-                  </h3>
-                  <div className="text-3xl font-bold text-[var(--color-primary-light)]">{result.fleet_utilization_pct}%</div>
-                </div>
-                <div className="w-full bg-black/40 rounded-full h-3 mb-2 border border-white/10 overflow-hidden shadow-inner">
-                  <div className="bg-[var(--color-primary-light)] h-3 rounded-full transition-all duration-1000 shadow-[0_0_10px_var(--color-primary-light)]" style={{ width: `${Math.min(result.fleet_utilization_pct, 100)}%` }}></div>
-                </div>
-                <div className="flex justify-between text-xs text-white/40">
-                  <span>{result.matches.filter(m => m.status === "Matched").length} kargo teralokasi</span>
-                  <span>{result.unmatched_cargo.length > 0 ? `${result.unmatched_cargo.length} kargo gagal` : "Semua kargo terpenuhi"}</span>
-                </div>
-              </div>
-
-              {/* Match Result Cards */}
-              <div className="glass-card p-6 flex-1">
-                <h3 className="text-sm font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider mb-4 text-center">
-                  Rekomendasi Pencocokan AI
-                </h3>
-                <div className="space-y-3 max-h-[480px] overflow-y-auto pr-1">
-                  {result.matches.map((match, idx) => (
-                    <div
-                      key={idx}
-                      className={`p-4 rounded-xl border transition-all hover:scale-[1.01] ${
-                        match.status === "Matched" ? SCORE_BG(match.match_score) : "bg-red-500/10 border-red-500/30"
-                      }`}
-                      style={{ animationDelay: `${idx * 80}ms` }}
-                    >
-                      <div className="flex items-start justify-between mb-2">
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-semibold text-white truncate">{match.cargo}</p>
-                          {match.status === "Matched" ? (
-                            <div className="flex items-center gap-1.5 mt-1">
-                              <span className="text-xs text-white/30">→</span>
-                              <span className="text-xs font-medium text-[var(--color-primary-light)]">{match.assigned_vehicle}</span>
-                            </div>
-                          ) : (
-                            <p className="text-xs text-red-400 mt-1">Tidak ada kendaraan yang cocok</p>
-                          )}
-                        </div>
-                        <div className="flex flex-col items-end ml-3 shrink-0">
-                          <span className={`text-lg font-bold ${SCORE_COLOR(match.match_score)}`}>
-                            {(match.match_score * 100).toFixed(0)}%
-                          </span>
-                          <span className={`text-[10px] uppercase font-bold tracking-wider mt-0.5 px-2 py-0.5 rounded-full ${
-                            match.status === "Matched"
-                              ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                              : "bg-red-500/20 text-red-400 border border-red-500/30"
-                          }`}>
-                            {match.status === "Matched" ? "✓ Matched" : "✗ Unmatched"}
-                          </span>
-                        </div>
-                      </div>
-                      <p className={`text-[11px] leading-relaxed mt-2 ${
-                        match.reason.includes("Safety Warning") 
-                          ? "text-red-400 font-bold" 
-                          : match.reason.includes("LTL") 
-                            ? "text-[var(--color-primary-light)] font-semibold" 
-                            : "text-white/40"
-                      }`}>
-                        {match.reason}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Unmatched Warning */}
-              {result.unmatched_cargo.length > 0 && (
-                <div className="glass-card p-5 border-[var(--color-warning)]/30 bg-amber-500/5">
-                  <h4 className="text-xs font-bold text-amber-400 uppercase tracking-wider mb-2 flex items-center gap-2">
-                    <span>⚠️</span> Kargo Belum Teralokasi
-                  </h4>
-                  <ul className="list-disc list-inside text-sm text-white/60 space-y-1">
-                    {result.unmatched_cargo.map((name, idx) => (
-                      <li key={idx}>{name}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </div>
+      <button className="btn-primary h-[65px] w-full rounded-[10px] text-[16px] sm:text-[24px]" onClick={handleSubmit} disabled={loading}>
+        {loading ? "Menganalisa Kecocokan..." : "Analisa Kecocokan Armada dan Logistik"}
+      </button>
     </div>
   );
 }

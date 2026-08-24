@@ -203,7 +203,7 @@ export default function RouteMap({ origin, destinations, optimalSequence, traffi
         />
 
         {/* LEGEND OVERLAY */}
-        <div className="leaflet-bottom leaflet-left !bottom-20 !left-4 absolute z-[400] pointer-events-none">
+        <div className="leaflet-bottom leaflet-right !bottom-9 !right-4 absolute z-[400] pointer-events-none">
           <div className="bg-white/90 border border-gray-300 rounded shadow-md p-3 text-xs text-gray-800 font-medium pointer-events-auto">
             <h4 className="font-bold mb-2 border-b pb-1">Status Rute</h4>
             <div className="flex items-center gap-2 mb-1.5">
