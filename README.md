@@ -100,23 +100,29 @@ Output utama:
 
 ## Galeri Tampilan Sistem
 
-Tambahkan screenshot menu aplikasi ke folder `docs/screenshots/`, lalu aktifkan gambar di bawah dengan nama file yang sama.
+### Route & ETA Optimization
 
-| Menu | File screenshot yang disarankan | Deskripsi |
-| --- | --- | --- |
-| Route & ETA Optimization | `docs/screenshots/route-optimization.png` | Tampilan input titik asal/tujuan, peta, dan hasil rute optimal. |
-| Warehouse Management | `docs/screenshots/warehouse-management.png` | Tampilan kapasitas gudang, daftar barang, dan hasil alokasi rak. |
-| Vehicle Matching | `docs/screenshots/vehicle-matching.png` | Tampilan armada, kargo, skor kecocokan, dan rekomendasi kendaraan. |
-| Demand Forecasting | `docs/screenshots/demand-forecasting.png` | Tampilan prediksi volume, grafik demand, dan rekomendasi strategi. |
+Tampilan input titik asal/tujuan, peta, dan hasil rute optimal.
 
-Contoh format Markdown untuk menampilkan screenshot:
+<img width="1595" height="716" alt="Route & ETA Optimization" src="https://github.com/user-attachments/assets/7791c436-8a98-4d8e-91cd-31dae920968a" />
 
-```md
-![Route & ETA Optimization](docs/screenshots/route-optimization.png)
-![Warehouse Management](docs/screenshots/warehouse-management.png)
-![Vehicle Matching](docs/screenshots/vehicle-matching.png)
-![Demand Forecasting](docs/screenshots/demand-forecasting.png)
-```
+### Warehouse Management
+
+Tampilan kapasitas gudang, daftar barang, dan hasil alokasi rak.
+
+<img width="1247" height="747" alt="Warehouse Management" src="https://github.com/user-attachments/assets/61e96613-ab7f-46ef-a250-534da2d3b703" />
+
+### Vehicle Matching
+
+Tampilan armada, kargo, skor kecocokan, dan rekomendasi kendaraan.
+
+<img width="1319" height="720" alt="Vehicle Matching" src="https://github.com/user-attachments/assets/708f1a0e-e097-4cc3-a0a7-594f363c1b08" />
+
+### Demand Forecasting
+
+Tampilan prediksi volume, grafik demand, dan rekomendasi strategi.
+
+<img width="1031" height="625" alt="Demand Forecasting" src="https://github.com/user-attachments/assets/3468c32d-ed8b-4b3a-8ee6-5f6cde3ae85f" />
 
 ---
 
